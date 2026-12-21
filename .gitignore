@@ -1,0 +1,20 @@
+# OpenSpec / agent tooling
+.DS_Store
+Thumbs.db
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/**/build/
+android/.idea/
+android/*.iml
+*.apk.idsig
+
+# Local toolchain & scratch
+.toolchain/
+scratch/
+*.log
+
+# Agent / OpenSpec local tooling
+.agents/
+.minimax/

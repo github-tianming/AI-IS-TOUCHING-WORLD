@@ -1,0 +1,233 @@
+# AI 正在触碰世界 · AI-is-touching-world
+
+> 以手机为感官，让 AI 触碰真实世界。
+
+一款本地优先的 Android 应用（包名 `com.aitouchingworld.app`）：长按“AI 键”录制一段带声音的短视频，同时采集全量传感器、定位、时间、电量与网络状态；由你配置的 OpenAI 兼容多模态模型判断你此刻的场景，给出**恰好三个**可执行选项；只有在你点选后，它才会调用 HTTP MCP 工具或拉起 Android 深链。没有账号、没有服务端、数据只在本机。
+
+<p align="center">
+  <img src="artifacts/promo_poster.png" alt="AI 正在触碰世界 · 宣传海报" width="360" />
+  &nbsp;&nbsp;
+  <img src="artifacts/icon_512.png" alt="应用图标" width="160" />
+</p>
+
+## 功能总览
+
+1. **配置多模态模型**：填写 OpenAI 兼容 API URL、API Key（掩码显示、Android Keystore AES-256-GCM 加密存储）与模型名；支持拉取模型列表、测试连接、开关“发送语音”、调整录制时长 3–8 秒（默认 6 秒）。还可选配**独立的声音分析模型**（独立 API URL、可选独立 Key、模型名）：采集后先把 6 秒 WAV 交给它分析，再把文字结果（ASR 转写或音频理解描述）随 4 张关键帧与传感器一起发给主模型。
+2. **检测全部传感器**：枚举手机全部传感器并展示类型、厂商、版本、功耗、量程、分辨率、最小延迟，标注受限传感器；采集时聚合 min/max/avg/last/count。
+3. **发现 AI 助手与 MCP**：扫描已安装应用的 AI 助手、MCP 声明（meta-data 端点与 `mcp://` 声明探测），管理 HTTP MCP 服务器（Streamable HTTP，JSON/SSE，`tools/list` 游标分页，`tools/call` 仅在用户点选后发出），并按已安装应用动态生成内置 Android 能力目录。
+4. **长按“AI 键”触碰世界**：首页水幕涟漪 AI 键（600 ms 长按），或 Quick Settings 磁贴 / 桌面快捷方式直达采集。录制带声音的短视频，同时采样传感器、定位、时间、电量、网络；多模态模型分析场景并给出三个可选项（不足时用 `local:record_only`“只记下这一刻”兜底），点选后执行 MCP 或 Android 深链。
+5. **本地记忆**：记录每次展示、选择与执行结果；根据历史生成 ≤1200 字的本地画像放进提示词，并按 `(selected+1)/(offered+2)×2−1` 做轻量重排与“你曾选择 N 次”标注；可在记忆页倒序查看并二次确认清空。
+6. **无服务端、全本地**：没有账号、没有自建服务端、没有同步；网络请求只发往你配置的模型端点与你启用的 MCP 服务器；原始音视频只存在于缓存目录并在离开结果页/启动清理时删除，长期记忆仅保存文字摘要与结构化元数据，不含原始媒体与经纬度坐标。
+
+## 交付物与目录
+
+| 路径 | 说明 |
+| --- | --- |
+| `artifacts/ai-is-touching-world-debug.apk` | 已构建的 Debug APK（约 22.69 MB） |
+| `artifacts/promo_poster.png` / `artifacts/icon_512.png` | 正式宣传海报（1440×2550）与 512 图标 |
+| `android/` | 完整 Android 工程（Kotlin 2.1.0、AGP 8.7.3、Compose Material 3、CameraX、OkHttp、kotlinx.serialization，Gradle Wrapper 8.11.1） |
+| `scripts/build-android.ps1` | 一键定位工具链、写 `local.properties`、跑单测、构建并复制 APK |
+| `scripts/mock-model-server.mjs` / `scripts/mock-mcp-server.mjs` | 零依赖的 OpenAI 兼容模型 Mock 与 Streamable HTTP MCP Mock |
+| `scripts/verify-mocks.mjs` | 启动两个 Mock 并做 HTTP 往返自检（35 项断言） |
+| `scripts/compose_branding.py` | 用 Pillow 完成海报中文排版、图标裁切与多密度输出 |
+| `design/icon_source.png` / `design/promo_poster_raw.png` | 图像生成工具产出的无文字源图 |
+| `docs/architecture.md` | 架构、数据流、记忆公式、MCP 发现边界、测试策略与已知限制 |
+| `openspec/changes/add-ai-senses-android-app/` | 本次变更的 proposal / design / tasks 与六份规格增量 |
+
+## 构建与运行
+
+环境要求：JDK 17、Android SDK（platform 35、build-tools 35.0.0 与 34.0.0）、Gradle 使用项目自带 Wrapper。
+
+```powershell
+# 默认依次寻找 $env:JAVA_HOME 与 F:\ai-touching-toolchains\jdk-17，
+# $env:ANDROID_HOME / $env:ANDROID_SDK_ROOT 与 F:\ai-touching-toolchains\android-sdk。
+powershell -ExecutionPolicy Bypass -File scripts\build-android.ps1
+
+# 只构建 APK（跳过测试）
+powershell -ExecutionPolicy Bypass -File scripts\build-android.ps1 -SkipTests
+
+# 自定义工具链路径
+powershell -ExecutionPolicy Bypass -File scripts\build-android.ps1 `
+  -JdkHome 'F:\ai-touching-toolchains\jdk-17' `
+  -AndroidHome 'F:\ai-touching-toolchains\android-sdk' `
+  -GradleUserHome 'F:\ai-touching-toolchains\gradle-home'
+```
+
+脚本会运行 `:app:testDebugUnitTest` 与 `:app:assembleDebug`，把 APK 复制到 `artifacts/ai-is-touching-world-debug.apk`，并打印大小、SHA-256 与测试统计。
+
+也可以进入 `android/` 直接使用 Gradle Wrapper（需先在 `android/local.properties` 写好 `sdk.dir=`，或让上面的脚本生成）：
+
+```powershell
+cd android
+.\gradlew.bat :app:testDebugUnitTest --console=plain
+.\gradlew.bat :app:assembleDebug --console=plain
+```
+
+### 当前 APK
+
+- 文件：`artifacts/ai-is-touching-world-debug.apk`
+- 包名 / 版本：`com.aitouchingworld.app`，`versionName 1.0.0`（`versionCode 1`）
+- SDK：`minSdk 26`，`targetSdk 35`，`compileSdk 35`
+- 大小：`23,792,661` 字节（约 `22.69 MB`）
+- SHA-256：`BD620363F001B6675F4B87B3A59C4E0D2CE29BCC34AF20D9F7D3BA4EC5C861FF`
+- 签名：Debug 证书，APK Signature Scheme v2（`apksigner verify` 通过）
+- 权限：`INTERNET`、`ACCESS_NETWORK_STATE`、`CAMERA`、`RECORD_AUDIO`、`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`QUERY_ALL_PACKAGES`、`BODY_SENSORS`（可选传感器）
+- 启动 Activity：`com.aitouchingworld.app.MainActivity`
+
+安装到真机：
+
+```powershell
+adb install -r artifacts\ai-is-touching-world-debug.apk
+```
+
+首次使用建议顺序：**模型配置 → 传感器 → 能力（扫描 + 添加 MCP）→ 首页长按水幕 AI 键**。
+
+## 使用本地 Mock 服务（无需真实 API Key）
+
+需要 Node 18+，两个脚本都不依赖第三方包。
+
+```powershell
+# 终端 A：OpenAI 兼容 Mock（默认 8787）
+node scripts\mock-model-server.mjs
+
+# 终端 B：MCP Mock（默认 8788）
+node scripts\mock-mcp-server.mjs
+
+# 自动往返自检（会自行在 18787/18788 启动并关闭服务器）
+node scripts\verify-mocks.mjs
+```
+
+- **Android 模拟器**：模型 API URL 填 `http://10.0.2.2:8787/v1`，模型名 `mock-multimodal`，API Key 填任意非空字符串（例如 `sk-mock`）；MCP 服务器 URL 填 `http://10.0.2.2:8788/mcp`。
+- **USB 真机**：先用 `adb reverse` 把设备上的本地端口转到电脑（因为应用只允许 `localhost`/`127.0.0.1`/`10.0.2.2` 的明文 HTTP）：
+
+  ```powershell
+  adb reverse tcp:8787 tcp:8787
+  adb reverse tcp:8788 tcp:8788
+  ```
+
+  然后模型 API URL 填 `http://127.0.0.1:8787/v1`，MCP 服务器 URL 填 `http://127.0.0.1:8788/mcp`。若要使用其他模型/服务器，请使用 HTTPS 地址。
+- Mock 模型会读取提示词中的 `<capability_catalog_json>`，按已连接 MCP 工具名与内置能力 ref 生成恰好三个选项（例如地铁场景会优先给出 `mcp:<id>:metro_gate`、`app:alipay_metro` 等）。
+- Mock 模型的失败开关有两套等效写法：查询参数 `?reject_audio=1`、`?reject_params=1`、`?malformed=1`（用于 curl 或 `verify-mocks.mjs`），以及**环境变量** `MOCK_REJECT_AUDIO=1`、`MOCK_REJECT_PARAMS=1`、`MOCK_MALFORMED=1`（用于真机验证——应用内模型 URL 校验不允许查询参数，界面无法拼接这些开关）。服务器启动时会打印这些开关当前状态，并在音频拒绝、参数拒绝、首次非 JSON 路径打印 `console.log`，例如：
+
+  ```powershell
+  $env:MOCK_REJECT_AUDIO = '1'; node scripts\mock-model-server.mjs
+  ```
+- Mock 模型还模拟**独立声音分析端点**：
+  - `POST /v1/speech_to_text` 与别名 `POST /v1/audio/transcriptions`：必须带 `Authorization: Bearer`（否则 401）；要求 multipart 含有 `RIFF`+`WAVE` 的 WAV 文件（否则 400）；返回 `{"text":"请帮我进站，我要坐地铁赶早高峰。","duration":6.0,"trace_id":...}`，并打印 `model=… bytes=… wav=true -> text=…`。设置环境变量 `MOCK_ASR_FAIL=1` 时返回 500（模拟声音分析失败）。
+  - `POST /v1/chat/completions` 若请求带 `input_audio` 且不含 `<capability_catalog_json>`（即音频理解阶段），返回一段含铁轨声、报站、嘈杂环境与语气的纯文本描述，并打印 `audio understanding: plain-text description …`。
+  - 主聊天日志额外打印 `analysis=<asr_transcript|audio_description|none>`，便于确认主模型收到的音频证据类型。
+
+  ```powershell
+  $env:MOCK_ASR_FAIL = '1'; node scripts\mock-model-server.mjs
+  ```
+- **声音分析模型配置规则**（模型配置页「声音分析模型（可选）」区块）：
+  - 声音分析 API URL 填基础地址（如 MiniMax `https://api.minimax.cn/v1`）→ 自动识别为 ASR 转写，保存为 `…/v1/speech_to_text`；填 `…/speech_to_text` 或 `…/audio/transcriptions` 原样使用；填 `…/chat/completions` → 识别为音频理解（OpenAI 兼容 `input_audio`，可描述环境声/声学事件，如通义 Qwen-Omni 系）。
+  - 声音分析 API KEY 可留空，留空时复用主模型 API Key；单独填写则用 `audio_api_key` 独立加密保存，可单独清除。
+  - 模型名示例：MiniMax ASR 填 `asr-1.0`；音频理解填对应模型的模型名。
+  - 调用失败时本次不把 WAV 回退发给主模型，提示“声音分析模型调用失败（…），本次只依据画面与传感器判断。”；ASR 返回空转写会在提示词与结果页注明“不代表现场安静”（ASR 只覆盖人声，识别不了餐馆嘈杂、铁轨声等环境声）。
+
+- Mock MCP 工具：`metro_gate`（`arguments.gate=entry|exit`）、`order_takeout`、`show_groupbuy`；传 `arguments.fail=true` 可模拟业务错误 `isError:true`；设置环境变量 `MOCK_FAIL_TOOL=metro_gate`（逗号分隔多个工具名，或 `*` 表示全部）可让命中的 `tools/call` 强制返回 `isError:true` 并打印 `forced business failure (isError=true)` 日志（应用内模型产出的参数无法注入 `fail=true`，故用环境变量模拟失败分支）；设置环境变量 `MOCK_MCP_TOKEN` 可要求 `Authorization: Bearer`；URL 加 `?sse=1` 时改用 `text/event-stream` 响应（应用的 MCP URL 允许查询参数，可直接在能力页填写）。
+
+## 权限与隐私
+
+- **API Key 与 MCP Token**：通过 Android Keystore 中的 AES-256-GCM 密钥（`SecureBox`，alias `aitw_master_v1`）加密后存于应用私有 `SharedPreferences`；主模型 Key（`llm_api_key`）与可选的声音分析 Key（`audio_api_key`）分开加密保存；界面与错误信息不显示密钥，异常文本经 `sanitize` 过滤 API Key 与 `Bearer` 片段。
+- **音频去向**：配置了声音分析模型时，6 秒 WAV 只发往该声音分析端点，主模型只收到它的文字结果（转写或声音描述）；未配置时 WAV 随主模型请求发送；关闭“发送语音”后不处理也不发送音频。
+- **备份与迁移**：`android:allowBackup="false"`，`dataExtractionRules` 同时禁止云备份与设备迁移，避免密钥与密文一起被带走。
+- **记忆文件**：`files/memory.json` 只含文字摘要、位置标签、三个选项、选择与执行结果；不含原始音视频/关键帧/完整音频/坐标/密钥。`files/mcp_servers.json` 只含服务器元数据与工具缓存，Token 单独加密存放。
+- **相机与麦克风**：在采集页先说明用途再由系统请求；任一被拒都不会在未提示的情况下录制，而是显示原因与返回/重试操作。
+- **定位**：被拒仍可采集，但会标注缺少位置并使用“位置未知”；不申请后台定位。
+- **缓存媒体**：`cache/captures/<sessionId>/clip.mp4` 等仅用于当次分析与重试；离开结果页、开始新采集或应用启动时清理超过 24 小时的目录。
+- **包可见性**：`QUERY_ALL_PACKAGES` 用于枚举全部已安装应用以发现 AI 助手、MCP 声明与内置能力；本项目定位为侧载/原型，**上架应用商店前需重新评估该权限**（可能需改为 `<queries>` 白名单并接受扫描范围缩小）。
+- **网络安全**：默认禁止明文流量，仅 `localhost`、`127.0.0.1`、`10.0.2.2` 允许 HTTP；模型与 MCP 服务器只接受 HTTPS（或上述本机调试地址）；OkHttp 不启用日志拦截器，不跟随重定向。
+- **不使用** Root、Shizuku、Accessibility、通讯录、短信、全盘存储权限。
+
+## MCP 与 AppFunctions 限制
+
+- 仅支持 **Streamable HTTP 单端点**（`POST /mcp`，JSON 或 `text/event-stream` 响应）；不支持 stdio、OAuth 或旧式双端点 SSE。
+- 自动发现：
+  - 扫描所有已安装应用的导出组件 `metaData`，键名含 `mcp` 且值为 `http(s) URL` 时记为带端点的候选；
+  - 通过隐式 Intent 探测 `mcp://probe`、`android.intent.action.MCP`、`mcp` 等声明，从公开字段 `ResolveInfo.filter` 读取命中的 action/scheme（公开 Android SDK 不暴露 `ComponentInfo.intentFilters`，因此无法枚举任意自定义 mcp action）；
+  - 带端点的候选必须由用户点击“添加并连接”后才会写入服务器列表；只有声明没有端点的标记为“仅声明，需手动填写端点”，不会假装可直接调用。
+- `tools/call` 只在用户点选 `mcp:*` 选项后发出；`isError=true` 或 JSON-RPC 错误视为执行失败并显示原因。
+- **Android 16+ AppFunctions**：其他应用声明的 AppFunctions 需要系统特权 `EXECUTE_APP_FUNCTIONS`，普通第三方应用无法枚举或调用；能力页对此有明确说明，不会把它显示为可用工具。
+- 内置 Android 能力只来自固定白名单（支付宝乘车码、各钱包、微信、支付宝、美团、大众点评、饿了么、高德地图、滴滴、携程、铁路 12306、淘宝、京东、Google 地图等），并过滤为只保留已安装应用；除支付宝乘车码外以启动目标应用主页为主，URI 启动失败自动回退并在结果中说明。
+- 内置目录与扫描到的应用信息不会外发；模型只能看到 `ref`、标题、描述与工具 schema。
+
+## 视觉与品牌资产
+
+- 概念取自《创造亚当》：左侧是深蓝 01 数据流中的 AI（鲸鱼娘意象），右侧是暖金色的人类手指，中间隔着带涟漪的透明水幕；应用图标为无文字正方形构图，48dp 下仍可辨识。
+- 图像生成工具只产出**无文字**源图（`design/icon_source.png`、`design/promo_poster_raw.png`），中文排版全部由 `scripts/compose_branding.py`（Pillow）完成：主标题“AI 正在触碰世界”、英文小标 `AI IS TOUCHING THE WORLD`、副标“以手机为感官，让 AI 触碰真实世界”、三条特性短句与 CTA“长按水幕 AI 键 · 让 AI 触碰世界”。
+- 应用内：`res/drawable-nodpi/promo_poster.png` 作为首页背景，各密度 `mipmap-*/ic_launcher.png`、`ic_launcher_round.png`、`ic_launcher_foreground.png` 与 `mipmap-anydpi-v26/*.xml` 自适应图标。
+- 重新生成品牌图（需要 Pillow 与 `C:\Windows\Fonts` 中的字体）：
+
+  ```powershell
+  python scripts\compose_branding.py
+  ```
+
+## 测试与验证结果
+
+| 项目 | 结果 |
+| --- | --- |
+| JVM 单测 `:app:testDebugUnitTest` | **17 个测试类、137 个用例，0 失败 / 0 跳过**（报告：`android/app/build/reports/tests/testDebugUnitTest/index.html`） |
+| 定向记忆测试 `--tests "*Memory*" --tests "*OptionRanker*"` | 通过 |
+| `scripts/verify-mocks.mjs` | **35/35 断言通过**（模型列表、Bearer 401、能力目录三选项、音频/参数拒绝、格式纠正、`/v1/speech_to_text` 鉴权与转写、`/v1/audio/transcriptions` 别名、音频理解 `input_audio` 分支、`analysis=asr_transcript` 主聊天日志、MCP 握手、404 过期、分页 2+1、tools/call、`isError`、未知工具、SSE） |
+| `scripts/build-android.ps1` | 退出码 0，产出 `artifacts/ai-is-touching-world-debug.apk` |
+| `aapt2 dump badging` / `aapt2 dump resources` | 包名、版本、minSdk/targetSdk、权限、启动 Activity、`drawable/promo_poster`、各密度图标与自适应图标 XML 均存在 |
+| `apksigner verify` | v2 签名校验通过（Android Debug 证书） |
+| Manifest 检查 | `QuickCaptureTileService`、`android.app.shortcuts` 元数据存在 |
+| 真机端到端验证（一加 11 / Android 16 / API 36） | **通过**，详见下节与 `docs/screenshots/` |
+| OpenSpec | `openspec validate add-ai-senses-android-app --strict` 通过 |
+
+### 真机端到端验证结果（2026-12-22）
+
+设备：一加 11（`PHB110`，Android 16 / API 36，1440×3216，序列号 `8b8f27a9`）。本机启动 `mock-model-server.mjs`（8787）与 `mock-mcp-server.mjs`（8788），通过 `adb reverse tcp:8787 tcp:8787` / `tcp:8788 tcp:8788` 让真机以 `127.0.0.1` 访问。
+
+| 步骤 | 真机实际结果 | 证据 |
+| --- | --- | --- |
+| 安装 | `adb install -r artifacts/ai-is-touching-world-debug.apk` → `Success` | `firstInstallTime=2026-12-22 00:44:37`，`versionName=1.0.0` |
+| 首页 | 海报、标题、水幕 AI 键正常渲染；真实显示 `检测到 36 个传感器`、`6 个 AI 助手`、`11 个内置入口` | `docs/screenshots/01_home.png` |
+| 模型配置 | 填 `http://127.0.0.1:8787/v1`、`sk-mock`、`mock-multimodal`；点「测试连接」显示 `连接成功，发现 2 个模型` 并出现模型 chips；保存后首页显示 `已就绪 · mock-multimodal` | `docs/screenshots/06_model_test.png`、`07_home_configured.png` |
+| 能力扫描与 MCP | 扫描 `498 个已安装包`，识别 `AI 助手 6 · MCP 声明 0 · 内置入口 11`；手动添加服务器 `Mock`（`http://127.0.0.1:8788/mcp`）后显示 `已连接 · 3 个工具`（`metro_gate`、`order_takeout`、`show_groupbuy`）；Mock 日志记录 `initialize`、`tools/list cursor=(none)` 与 `cursor=p2` 分页 | `docs/screenshots/10_mcp_server_card.png` |
+| 长按采集 | 长按水幕 AI 键进入采集说明页；点「授权并开始」弹出系统权限面板（摄像头/位置信息/麦克风），授权后开始录制，倒计时显示 `已录 0.9s / 6s`，6 秒自动停止并进入分析 | `docs/screenshots/12_capture_intro.png`、`13_permission_dialog.png` |
+| 多模态分析 | Mock 模型收到真机请求：`chat: 2 messages, images=4, audio=true, catalog=14`（4 帧画面 + WAV 音频 + 11 内置 + 3 MCP 工具）；结果页显示场景「地铁闸机前」与恰好三张选项卡 | `docs/screenshots/14_after_capture.png` |
+| 点选调用 | 点选第一张「让出行助手打开闸机」→ 卡片显示 `已执行成功` 与 `闸机已打开（进站），请通行`，底部显示 `已执行并写入本地记忆`；Mock MCP 日志记录 `tools/call name=metro_gate args={"gate":"entry"}` | `docs/screenshots/15_option_executed.png` |
+| 记忆写入 | 记忆页显示 `1` 条记录：`地铁闸机前`、时间桶 `深夜`、真实地理编码位置标签（合肥市蜀山区…）、`Wi-Fi`、三个选项、已选择项与 `MCP 工具 · 成功` 摘要；`最常被选择的能力 mcp:…:metro_gate 1/1 次` | `docs/screenshots/17_memory.png` |
+| 隐私/文件核查 | `cache/captures` 为空（原始媒体已清理）；`files/memory.json` 仅文字摘要与位置标签，无音视频/经纬度；`shared_prefs/aitw_secure.xml` 中 `llm_api_key` 为 AES-GCM 密文，`run-as` 全目录 `grep sk-mock` 无命中 | `run-as` 文件检查 |
+| 清空记忆 | 点击「清空全部记忆」弹出二次确认 `将删除本机全部 1 条记忆…`；确认后统计归零、显示「还没有本地记忆」，`files/memory.json` 已删除 | `docs/screenshots/18_clear_confirm.png`、`19_memory_empty.png` |
+| 补测：权限拒绝 | 重装重置权限后，在采集说明页点「授权并开始」弹出系统权限面板，点「取消」拒绝；应用进入「还缺一个感官」页（`需要相机与麦克风权限` + `重新授权`/`去系统设置授权`/`返回`）；`dumpsys package` 确认 CAMERA/RECORD_AUDIO/定位均 `granted=false`，未创建 `cache/captures` 与 `files/memory.json`，Mock 模型未收到任何请求 | `docs/screenshots/27_permission_dialog_before_deny.png`、`28_permission_denied.png` |
+| 补测：模型音频降级重试 | 以 `MOCK_REJECT_AUDIO=1` 启动 Mock 模型后长按采集：首次请求带音频被拒（Mock 日志 `reject audio -> 400 (messages=2, images=4, audio=true)`），应用自动去掉音频重试成功（日志 `chat: 2 messages, images=4, audio=false, catalog=11` 或 `catalog=14`）；结果页出现提示 `模型端点不接受音频，已改用画面与传感器完成分析。` | `docs/screenshots/22_audio_fallback_result.png`、`24_result_with_mcp.png` |
+| 补测：MCP 调用失败 | 以 `MOCK_FAIL_TOOL=metro_gate` 启动 Mock MCP 后点选「让出行助手打开闸机」：卡片显示 `执行失败` 与红字 `工具 metro_gate 返回业务错误：参数无效或目标拒绝执行`；Mock MCP 日志 `tools/call name=metro_gate args={"gate":"entry"}` 与 `tools/call metro_gate forced business failure (isError=true)`；`run-as` 读取 `files/memory.json` 记录 `execution.kind=mcp`、`success=false` 及同一错误信息 | `docs/screenshots/25_mcp_failure.png` |
+
+说明：真机系统（ColorOS / Android 16）禁止 shell 用户执行 `pm grant`、`pm revoke` 与 `pm clear`（`Neither user 2000 nor current process has GRANT/REVOKE_RUNTIME_PERMISSIONS`、`CLEAR_APP_USER_DATA`），因此权限均通过真实系统权限弹窗授予；补测权限拒绝分支时，通过卸载重装 APK 重置运行时权限，再由 adb 在系统权限面板点「取消」（等同用户拒绝）触发。验证期间曾临时切换系统输入法以完成 `adb input text`，结束后已恢复原输入法（`com.tencent.wetype/.plugin.hld.WxHldService`）。
+
+### 真机未覆盖项
+
+以下分支未在真机上逐项执行，仅由 JVM 单测 / Mock 自检 / 代码审查覆盖：
+
+- **独立声音分析模型链路**（配置独立 URL/Key/模型名 → 先 ASR 转写或音频理解 → 文字结果随 4 帧画面与传感器发主模型；以及 `MOCK_ASR_FAIL=1` 失败提示）——代码、JVM 单测与 Mock 自检（35/35）已覆盖，按用户要求本轮跳过真机端到端测试，真机验证表仍为加入声音分析模型之前的记录；
+- 相机绑定失败、录制中断（非权限原因）等异常分支；
+- 真实第三方多模态模型端点（本次使用本机 Mock 模型与 Mock MCP）；
+- MCP 自动发现候选的“添加并连接”流程（真机上未发现带 MCP 声明的第三方应用，声明数为 0；手动添加路径已验证）；
+- `?sse=1` SSE 响应的真机路径（该开关由 `verify-mocks.mjs` 与 `McpHttpClientTest` 覆盖）、内置 Android 应用/支付宝乘车码深链的点击执行（本次点选的是 MCP 选项）、录制 3–8 秒中的非默认时长与“1 秒后提前完成”；
+- 强制停止并重启应用后的持久化回读与 MCP 重连。
+
+## 已知取舍
+
+- 模型与 MCP 端点只允许 HTTPS（本机调试地址除外），局域网明文 HTTP 不可用，真机 Mock 推荐 `adb reverse`。
+- MCP 自动发现对自定义 mcp action 的覆盖有限（见上），候选端点始终需用户确认才会添加。
+- MCP 会话只保存在内存中；进程重启后需重新连接（工具缓存仍在）。
+- 解析模型输出的 `arguments` 非对象时置空；模型返回的未知/重复/无标题选项会被丢弃，合法项不足 3 个时用 `local:record_only` 补齐，全部不合法时显示三张兜底卡片。
+- 一次触碰只执行一个行动；执行成功后其余卡片禁用。
+
+## OpenSpec
+
+变更目录：`openspec/changes/add-ai-senses-android-app/`
+
+```powershell
+npx.cmd --yes @fission-ai/openspec@2.4.1 validate add-ai-senses-android-app --strict
+npx.cmd --yes @fission-ai/openspec@2.4.1 status --change "add-ai-senses-android-app"
+```
+
+规格增量包括：`model-gateway`、`sensory-capture`、`mcp-capability-hub`、`local-memory`、`scene-orchestration`、`brand-experience`。任务清单见 `openspec/changes/add-ai-senses-android-app/tasks.md`。功能与验证完成后，可用 `openspec archive add-ai-senses-android-app --yes` 将增量规格归档进 `openspec/specs/`（归档前请确认无进一步修改意见）。
+
+更多实现细节见 [`docs/architecture.md`](docs/architecture.md)。

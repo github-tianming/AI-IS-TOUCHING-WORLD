@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI 正在触碰世界</string>
+    <string name="tile_label">触碰世界</string>
+    <string name="shortcut_short">触碰世界</string>
+    <string name="shortcut_long">让 AI 触碰世界</string>
+</resources>

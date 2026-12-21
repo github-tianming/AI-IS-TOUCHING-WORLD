@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_touch"
+        android:shortcutId="touch_world"
+        android:shortcutLongLabel="@string/shortcut_long"
+        android:shortcutShortLabel="@string/shortcut_short">
+        <intent
+            android:action="com.aitouchingworld.app.action.CAPTURE"
+            android:targetClass="com.aitouchingworld.app.MainActivity"
+            android:targetPackage="com.aitouchingworld.app" />
+    </shortcut>
+</shortcuts>

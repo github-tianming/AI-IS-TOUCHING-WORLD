@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#050B18</color>
+    <color name="ink_2">#0B1730</color>
+    <color name="data_cyan">#58E6FF</color>
+    <color name="data_blue">#2F7BFF</color>
+    <color name="human_gold">#F2C27B</color>
+    <color name="ivory">#F5F1E8</color>
+    <color name="ic_launcher_background">#050B18</color>
+</resources>

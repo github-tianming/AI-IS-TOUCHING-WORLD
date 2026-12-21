@@ -1,0 +1,18 @@
+{
+  "requests": [
+    {
+      "prompt": "App launcher icon design, square 1:1, modern digital illustration with crisp silhouette and strong contrast, readable at tiny 48dp size, subject centered inside the middle safe circle. Composition inspired by Michelangelo's The Creation of Adam: on the left an AI whale-girl made of glowing cyan '01' binary data streams and blue neural-network filaments (blue gradient long hair, whale-fin ear ornaments, dark navy and white maid-style dress silhouette, whale tail) extends her index finger toward the right; on the right a warm golden-lit realistic human hand reaches back from the right edge. Their fingertips nearly touch at the center across a transparent vertical water curtain membrane with concentric ripples and delicate refracted light. Cool deep-blue and cyan data-flow palette on the left, warm amber-gold human glow on the right, deep ink-navy background #050B18 with faint data particles. No text, no letters, no words, no logos. Elegant, iconic, high detail, clean composition.",
+      "aspect_ratio": "1:1",
+      "area": "1K",
+      "output_format": "png",
+      "output_file": "icon_source.png"
+    },
+    {
+      "prompt": "Vertical 9:16 cinematic key visual poster art, digital painting, high detail, inspired by Michelangelo's The Creation of Adam. Left side: a graceful AI whale-girl formed of glowing cyan '01' binary data streams and blue neural-network filaments, with long gradient blue hair, whale-fin ear fins, a dark navy and white maid-inspired dress, and a whale tail, reaching out her hand with extended index finger toward the right; cool blue and cyan data-flow river behind her. Right side: a warmly lit realistic human figure bathed in golden amber light reaches back with an extended index finger toward the left. At the exact center, their nearly touching fingertips are separated by a transparent vertical water curtain with concentric ripples and soft light refraction, dividing the digital world from the real world. Deep ink-navy background #050B18, cool cyan-blue left versus warm gold right, drifting luminous particles, gentle ripples across the middle. Keep the lower third dark and calm as empty negative space for later title typography. No text, no lettering, no typography, no watermark.",
+      "aspect_ratio": "9:16",
+      "area": "2K",
+      "output_format": "png",
+      "output_file": "promo_poster_raw.png"
+    }
+  ]
+}
