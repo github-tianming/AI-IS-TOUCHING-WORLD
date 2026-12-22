@@ -197,16 +197,18 @@ node scripts\verify-mocks.mjs
 | 补测：权限拒绝 | 重装重置权限后，在采集说明页点「授权并开始」弹出系统权限面板，点「取消」拒绝；应用进入「还缺一个感官」页（`需要相机与麦克风权限` + `重新授权`/`去系统设置授权`/`返回`）；`dumpsys package` 确认 CAMERA/RECORD_AUDIO/定位均 `granted=false`，未创建 `cache/captures` 与 `files/memory.json`，Mock 模型未收到任何请求 | `docs/screenshots/27_permission_dialog_before_deny.png`、`28_permission_denied.png` |
 | 补测：模型音频降级重试 | 以 `MOCK_REJECT_AUDIO=1` 启动 Mock 模型后长按采集：首次请求带音频被拒（Mock 日志 `reject audio -> 400 (messages=2, images=4, audio=true)`），应用自动去掉音频重试成功（日志 `chat: 2 messages, images=4, audio=false, catalog=11` 或 `catalog=14`）；结果页出现提示 `模型端点不接受音频，已改用画面与传感器完成分析。` | `docs/screenshots/22_audio_fallback_result.png`、`24_result_with_mcp.png` |
 | 补测：MCP 调用失败 | 以 `MOCK_FAIL_TOOL=metro_gate` 启动 Mock MCP 后点选「让出行助手打开闸机」：卡片显示 `执行失败` 与红字 `工具 metro_gate 返回业务错误：参数无效或目标拒绝执行`；Mock MCP 日志 `tools/call name=metro_gate args={"gate":"entry"}` 与 `tools/call metro_gate forced business failure (isError=true)`；`run-as` 读取 `files/memory.json` 记录 `execution.kind=mcp`、`success=false` 及同一错误信息 | `docs/screenshots/25_mcp_failure.png` |
+| 补测：独立声音分析（ASR 转写） | 重装新 APK 后配置主模型 `http://127.0.0.1:8787/v1` + `mock-multimodal`，声音分析 URL 同样填 `http://127.0.0.1:8787/v1`（自动解析为 `/v1/speech_to_text`）、声音分析 Key 留空（复用主模型 Key）、模型名 `asr-1.0`；首页模型卡片显示 `声音分析 · asr-1.0 · http://127.0.0.1:8787/v1/speech_to_text`。手动添加 Mock MCP（3 个工具）后采集：Mock 日志先记录 `/v1/speech_to_text model=asr-1.0 bytes=188216 wav=true -> text=请帮我进站，我要坐地铁赶早高峰。`，随后主模型 `chat: 2 messages, images=4, audio=false, analysis=asr_transcript, catalog=3, scene=地铁闸机前`；结果页显示 `地铁闸机前` 与提示 `语音已由语音分析模型（asr-1.0）转写为文字，随画面与传感器一起送给主模型。` | `docs/screenshots/29_home_audio_model.png`、`30_asr_result.png`、`32_audio_model_config.png` |
+| 补测：声音分析失败不回退 | 以 `MOCK_ASR_FAIL=1` 启动 Mock 模型后采集：Mock 日志 `/v1/speech_to_text forced failure -> 500 (MOCK_ASR_FAIL=1)`，随后主模型 `chat: 2 messages, images=4, audio=false, analysis=none, catalog=3`（没有回退把 WAV 发给主模型）；结果页显示 `声音分析模型调用失败（声音分析服务暂时不可用（HTTP 500）：mock speech analysis failure），本次只依据画面与传感器判断。` | `docs/screenshots/31_asr_failure_result.png` |
+| 补测：音频理解模式（环境声） | 把声音分析 URL 改为 `http://127.0.0.1:8787/v1/chat/completions`、模型名 `mock-omni` 后采集：Mock 日志 `audio understanding: plain-text description (messages=1, images=0) -> 环境声：持续的地铁铁轨摩擦声与报站提示音，夹杂人群嘈杂；人声：有人提到“进站”“赶早高峰”，语气匆忙。`，随后主模型 `chat: 2 messages, images=4, audio=false, analysis=audio_description, catalog=3`；结果页显示 `声音已由音频理解模型（mock-omni）分析为文字，随画面与传感器一起送给主模型。` | `docs/screenshots/33_audio_understanding_result.png` |
 
-说明：真机系统（ColorOS / Android 16）禁止 shell 用户执行 `pm grant`、`pm revoke` 与 `pm clear`（`Neither user 2000 nor current process has GRANT/REVOKE_RUNTIME_PERMISSIONS`、`CLEAR_APP_USER_DATA`），因此权限均通过真实系统权限弹窗授予；补测权限拒绝分支时，通过卸载重装 APK 重置运行时权限，再由 adb 在系统权限面板点「取消」（等同用户拒绝）触发。验证期间曾临时切换系统输入法以完成 `adb input text`，结束后已恢复原输入法（`com.tencent.wetype/.plugin.hld.WxHldService`）。
+说明：真机系统（ColorOS / Android 16）禁止 shell 用户执行 `pm grant`、`pm revoke` 与 `pm clear`（`Neither user 2000 nor current process has GRANT/REVOKE_RUNTIME_PERMISSIONS`、`CLEAR_APP_USER_DATA`），因此权限均通过真实系统权限弹窗授予；补测权限拒绝分支时，通过卸载重装 APK 重置运行时权限，再由 adb 在系统权限面板点「取消」（等同用户拒绝）触发。验证期间曾临时切换系统输入法以完成 `adb input text`，结束后已恢复原输入法（`com.tencent.wetype/.plugin.hld.WxHldService`）。补测声音分析链路时，全新安装后拒绝了 ColorOS「读取应用列表」权限，能力扫描只看到 1 个已安装包、内置入口为 0，因此通过手动添加 Mock MCP 服务器提供 3 个工具进入能力目录（首次安装出现的「安装增强防护」与锁屏密码确认由用户本人在手机上完成）。
 
 ### 真机未覆盖项
 
 以下分支未在真机上逐项执行，仅由 JVM 单测 / Mock 自检 / 代码审查覆盖：
 
-- **独立声音分析模型链路**（配置独立 URL/Key/模型名 → 先 ASR 转写或音频理解 → 文字结果随 4 帧画面与传感器发主模型；以及 `MOCK_ASR_FAIL=1` 失败提示）——代码、JVM 单测与 Mock 自检（35/35）已覆盖，按用户要求本轮跳过真机端到端测试，真机验证表仍为加入声音分析模型之前的记录；
 - 相机绑定失败、录制中断（非权限原因）等异常分支；
-- 真实第三方多模态模型端点（本次使用本机 Mock 模型与 Mock MCP）；
+- 真实第三方模型端点（本次使用本机 Mock 模型与 Mock MCP：包括 Mock 的 `/v1/speech_to_text`、`/v1/audio/transcriptions` 转写与 `input_audio` 音频理解分支；真实的 MiniMax ASR `/v1/speech_to_text` 与通义 Qwen-Omni 等真实音频理解端点未用真实 Key 调用）；
 - MCP 自动发现候选的“添加并连接”流程（真机上未发现带 MCP 声明的第三方应用，声明数为 0；手动添加路径已验证）；
 - `?sse=1` SSE 响应的真机路径（该开关由 `verify-mocks.mjs` 与 `McpHttpClientTest` 覆盖）、内置 Android 应用/支付宝乘车码深链的点击执行（本次点选的是 MCP 选项）、录制 3–8 秒中的非默认时长与“1 秒后提前完成”；
 - 强制停止并重启应用后的持久化回读与 MCP 重连。

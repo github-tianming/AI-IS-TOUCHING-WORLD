@@ -282,7 +282,8 @@ const server = http.createServer(async (req, res) => {
       console.log(`[mock-model] ${url.pathname} forced failure -> 500 (MOCK_ASR_FAIL=1)`);
       return sendJson(res, 500, { error: { message: "mock speech analysis failure", type: "server_error" } });
     }
-    const modelMatch = /name="model"\r\n\r\n([^\r\n]+)/.exec(raw.toString("latin1"));
+    // Multipart part headers may include extra lines (e.g. OkHttp sends Content-Length) before the blank line.
+    const modelMatch = /name="model"(?:\r\n[^\r\n]+)*\r\n\r\n([^\r\n]+)/.exec(raw.toString("latin1"));
     const hasWav = raw.includes(Buffer.from("RIFF")) && raw.includes(Buffer.from("WAVE"));
     if (!hasWav) {
       return sendJson(res, 400, { error: { message: "file (wav) is required", type: "invalid_request_error" } });
