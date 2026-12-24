@@ -219,7 +219,7 @@ node scripts\verify-mocks.mjs
 | 传感器中文词典 | 感官页卡片显示中文名与作用说明（如“加速度计 / bmi26x Accelerometer Non-wakeup / 测量三个方向的…”、“重力传感器”、“线性加速度传感器”），顶部提示“有 16 个传感器不在内置词典中”与“让 AI 解释未知传感器（16 个）”按钮 | `docs/screenshots/34_sensors_chinese.png` |
 | AI 解释未知传感器 | 点击后 Mock 日志 `sensor explain: sensors=16 -> items=…`（如 `qti.sensor.lux_aod=环境光检测`、`android.sensor.device_orientation=设备朝向`、`free_fall=跌落检测`），页面显示“已缓存 16 个 AI 解释”、按钮变为“重新让 AI 解释未知传感器（16 个）”；滚动到厂商传感器卡片显示“环境光检测 + AI 解释标签 + qti.sensor.lux_aod + 厂商扩展的环境光传感器…” | `docs/screenshots/35_sensor_ai_explain.png`、`36_sensor_ai_card.png` |
 | 调试页 | 模型页底部“调试模式与提示词 → 打开调试与提示词”进入调试页：默认开启的调试开关、可编辑的主模型系统提示词（预填内置默认）、最近报文列表（已记录传感器解释请求 1 条） | `docs/screenshots/37_debug_screen.png` |
-| 自定义提示词生效 | 在提示词中加入 ASCII 标记 `ZZZ` 并保存（胶囊变“自定义”，提示“已保存自定义提示词，后续分析生效”）；回首页长按采集分析成功（结果页“地铁闸机前”，Mock 日志 `chat: 2 messages, images=4, audio=false, analysis=asr_transcript, catalog=11, scene=地铁闸机前, options=(none), answer=(none)`）；回到调试页展开“主模型分析”记录，屏幕上可见请求体开头为 `{"role":"system","content":"…用户主动长按 ZZZ 了“AI 键”…"}`，证明自定义提示词原样进入请求（该屏文字以界面检查确认，未单独另存截图） | `docs/screenshots/38_prompt_custom.png`、`docs/screenshots/39_debug_trace.png` |
+| 自定义提示词生效 | 在提示词中加入 ASCII 标记 `ZZZ` 并保存（胶囊变“自定义”，提示“已保存自定义提示词，后续分析生效”）；回首页长按采集分析成功（结果页“地铁闸机前”，Mock 日志 `chat: 2 messages, images=4, audio=false, analysis=asr_transcript, catalog=11, scene=地铁闸机前, options=(none), answer=(none)`）；回到调试页展开“主模型分析”记录，屏幕上可见请求体开头为 `{"role":"system","content":"…用户主动长按 ZZZ 了“AI 键”…"}`，证明自定义提示词原样进入请求（该屏文字以界面检查确认，未单独另存截图） | `docs/screenshots/38_prompt_custom.png` |
 | 报文脱敏与响应 | 调试页展开“主模型分析”记录：请求报文含系统/用户消息与 4 帧图片，base64 均显示为 `<base64 已省略 6404 字符>` 等占位，响应报文含 `choices[0].message.content`；请求与页面均无 `sk-mock`/API Key | `docs/screenshots/39_debug_trace.png` |
 | 恢复默认提示词 | 点击“恢复默认”后胶囊变“内置默认”，状态“已恢复默认提示词”；`run-as` 读 `shared_prefs/aitw_settings.xml` 确认 `customSystemPrompt` 为空串、`debugMode` 仍为 `true`、文件中搜不到 `ZZZ` | UI dump 与 `run-as grep` |
 | 科普兜底回答 | 以 `MOCK_ANSWER_FALLBACK=1` 重启 Mock 后长按采集：结果页场景卡下方出现“观察与科普”卡片（胶囊“无合适工具时的回答”，标题“此刻看到的事物”，正文“眼前没有需要调用工具处理的事项，AI 把看到的内容记下来并做了简单描述。”），选项区标题为“没有匹配到合适的工具 · 点选只会把这一刻记入本地记忆”，三张卡片均为“只记下这一刻 / 本地兜底”；Mock 日志 `chat: 2 messages, images=4, audio=false, analysis=asr_transcript, catalog=11, scene=地铁闸机前, options=(none), answer=此刻看到的事物` | `docs/screenshots/40_answer_fallback.png` |
@@ -235,7 +235,7 @@ node scripts\verify-mocks.mjs
 - MCP 自动发现候选的“添加并连接”流程（真机上未发现带 MCP 声明的第三方应用，声明数为 0；手动添加路径已验证）；
 - `?sse=1` SSE 响应的真机路径（该开关由 `verify-mocks.mjs` 与 `McpHttpClientTest` 覆盖）、内置 Android 应用/支付宝乘车码深链的点击执行（本次点选的是 MCP 选项）、录制 3–8 秒中的非默认时长与“1 秒后提前完成”；
 - 强制停止并重启应用后的持久化回读与 MCP 重连。
-- 真实第三方模型端点在调试模式/自定义提示词/传感器解释/科普兜底上的表现（本轮全部使用本机 Mock：科普兜底由 `MOCK_ANSWER_FALLBACK=1` 触发、空内容失败由 `MOCK_EMPTY=1` 模拟；真实大模型生成的传感器释义与科普内容质量未评估）；调试模式关闭后不记录、30 条上限淘汰由 JVM 单测（`DebugTraceStoreTest`）覆盖，未在真机压测超过 30 条时的滚动表现；自定义提示词只验证了 ASCII 短标记能进入请求，未验证复杂多行中文提示词在真机输入法下的完整编辑交互。
+- 真实第三方模型端点在调试模式/自定义提示词/传感器解释/科普兜底上的表现（本轮全部使用本机 Mock：科普兜底由 `MOCK_ANSWER_FALLBACK=1` 触发、空内容失败由 `MOCK_EMPTY=1` 模拟；真实大模型生成的传感器释义与科普内容质量未评估）；调试模式关闭后不记录、30 条上限淘汰由 JVM 单测（`DebugTraceStoreTest`）覆盖，未在真机压测超过 30 条时的滚动表现；自定义提示词只验证了 ASCII 短标记能进入请求，未验证复杂多行中文提示词在真机输入法下的完整编辑交互；能力目录为空时不再直接失败并走 answer 兜底的成功路径（已移除拦截，由 `ScenePromptBuilderTest.emptyCatalogAsksForAnswerInsteadOfOptions` 与 `verify-mocks.mjs` 覆盖）未在真机清空能力目录实测（真机兜底验证时目录内有 11 个内置能力，通过 `MOCK_ANSWER_FALLBACK=1` 让模型返回 `answer` + 空 `options`）。
 
 ## 已知取舍
 
