@@ -22,6 +22,7 @@ import com.aitouchingworld.app.data.SettingsStore
 import com.aitouchingworld.app.domain.AnalysisParseException
 import com.aitouchingworld.app.platform.ActionExecutionException
 import com.aitouchingworld.app.domain.AnalysisParser
+import com.aitouchingworld.app.domain.AnswerInsight
 import com.aitouchingworld.app.domain.CatalogEntry
 import com.aitouchingworld.app.domain.EnvironmentInfo
 import com.aitouchingworld.app.domain.KIND_ANDROID
@@ -36,11 +37,16 @@ import com.aitouchingworld.app.domain.ParsedAnalysis
 import com.aitouchingworld.app.domain.RankedOption
 import com.aitouchingworld.app.domain.SceneInsight
 import com.aitouchingworld.app.domain.ScenePromptBuilder
+import com.aitouchingworld.app.domain.SensorExplainPromptBuilder
+import com.aitouchingworld.app.domain.SensorGlossary
 import com.aitouchingworld.app.domain.SensorMeta
+import com.aitouchingworld.app.domain.SensorNote
+import com.aitouchingworld.app.domain.SensorNoteParser
 import com.aitouchingworld.app.domain.SensorSnapshot
 import com.aitouchingworld.app.platform.CaptureFiles
 import com.aitouchingworld.app.platform.CapabilityScanResult
 import com.aitouchingworld.app.platform.ConnectionTestResult
+import com.aitouchingworld.app.platform.DebugHttpTrace
 import com.aitouchingworld.app.platform.GatewayErrorKind
 import com.aitouchingworld.app.platform.GatewayException
 import com.aitouchingworld.app.platform.McpAuthException
@@ -88,6 +94,12 @@ data class PermissionSummary(
         get() = if (location) "定位已授权" else "定位未授权（采集时缺少位置）"
 }
 
+sealed interface SensorExplainState {
+    data object Idle : SensorExplainState
+    data object Working : SensorExplainState
+    data class Error(val message: String) : SensorExplainState
+}
+
 sealed interface AnalysisUiState {
     data object Idle : AnalysisUiState
     data class Working(val stage: String) : AnalysisUiState
@@ -102,7 +114,8 @@ sealed interface AnalysisUiState {
         val attemptIndex: Int? = null,
         val attemptSuccess: Boolean = false,
         val attemptMessage: String? = null,
-        val attemptKind: String? = null
+        val attemptKind: String? = null,
+        val answer: AnswerInsight? = null
     ) : AnalysisUiState
     data class Failed(
         val message: String,
@@ -122,7 +135,10 @@ data class AppUiState(
     val busyServerIds: Set<String> = emptySet(),
     val permissions: PermissionSummary = PermissionSummary(),
     val configNotice: String? = null,
-    val analysis: AnalysisUiState = AnalysisUiState.Idle
+    val analysis: AnalysisUiState = AnalysisUiState.Idle,
+    val sensorNotes: Map<String, SensorNote> = emptyMap(),
+    val sensorExplain: SensorExplainState = SensorExplainState.Idle,
+    val debugTraces: List<DebugHttpTrace> = emptyList()
 ) {
     val connectedToolCount: Int get() = servers.filter { it.enabled && it.connected }.sumOf { it.tools.size }
     val memoryCount: Int get() = memory.records.size
@@ -142,7 +158,8 @@ private data class LocalState(
     val busyServerIds: Set<String> = emptySet(),
     val permissions: PermissionSummary = PermissionSummary(),
     val configNotice: String? = null,
-    val analysis: AnalysisUiState = AnalysisUiState.Idle
+    val analysis: AnalysisUiState = AnalysisUiState.Idle,
+    val sensorExplain: SensorExplainState = SensorExplainState.Idle
 )
 
 private class PendingCapture(
@@ -180,11 +197,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val captureRequests: StateFlow<Int> = _captureRequests.asStateFlow()
 
     val uiState: StateFlow<AppUiState> = combine(
-        settingsStore.state,
-        memoryStore.data,
-        mcpServerStore.servers,
+        combine(settingsStore.state, memoryStore.data, mcpServerStore.servers) { settings, memory, servers ->
+            Triple(settings, memory, servers)
+        },
+        combine(container.sensorNoteStore.notes, container.debugTraceStore.traces) { notes, traces ->
+            notes to traces
+        },
         _local
-    ) { settings, memory, servers, local ->
+    ) { (settings, memory, servers), (sensorNotes, traces), local ->
         AppUiState(
             settings = settings,
             memory = memory,
@@ -196,7 +216,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             busyServerIds = local.busyServerIds,
             permissions = local.permissions,
             configNotice = local.configNotice,
-            analysis = local.analysis
+            analysis = local.analysis,
+            sensorNotes = sensorNotes,
+            sensorExplain = local.sensorExplain,
+            debugTraces = traces
         )
     }.stateIn(
         scope = viewModelScope,
@@ -206,7 +229,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             memory = memoryStore.snapshot(),
             servers = mcpServerStore.snapshot(),
             sensors = _local.value.sensors,
-            permissions = _local.value.permissions
+            permissions = _local.value.permissions,
+            sensorNotes = container.sensorNoteStore.snapshot()
         )
     )
 
@@ -244,6 +268,58 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val sensors = withContext(Dispatchers.IO) { container.sensorCollector.listSensors() }
             _local.update { it.copy(sensors = sensors) }
+        }
+    }
+
+    /** Asks the configured main model to explain vendor/custom sensors using metadata only. */
+    fun explainUnknownSensors(force: Boolean = false) {
+        if (_local.value.sensorExplain is SensorExplainState.Working) return
+        val sensors = _local.value.sensors
+        val unknown = sensors.filter { SensorGlossary.lookup(it) == null }
+        if (unknown.isEmpty()) return
+        val notes = container.sensorNoteStore.snapshot()
+        val pending = if (force) {
+            unknown
+        } else {
+            unknown.filter { notes[SensorGlossary.key(it)] == null }
+        }.distinctBy { SensorGlossary.key(it) }
+        if (pending.isEmpty()) return
+
+        val settings = settingsStore.snapshot()
+        val apiKey = settingsStore.apiKey()
+        if (!settings.configured || apiKey.isNullOrBlank()) {
+            _local.update {
+                it.copy(sensorExplain = SensorExplainState.Error("需要先在“模型”页配置主模型（API URL、API Key 与模型名）"))
+            }
+            return
+        }
+        _local.update { it.copy(sensorExplain = SensorExplainState.Working) }
+        viewModelScope.launch {
+            try {
+                val payload = SensorExplainPromptBuilder.build(pending)
+                val requestedKeys = pending.map { SensorGlossary.key(it) }.toSet()
+                val content = container.modelGateway.completeText(
+                    settings = settings,
+                    apiKey = apiKey,
+                    systemPrompt = payload.systemPrompt,
+                    userText = payload.userText,
+                    stage = "传感器解释"
+                )
+                val parsed = SensorNoteParser.parse(content, requestedKeys, System.currentTimeMillis())
+                if (parsed.isEmpty()) throw IllegalStateException("AI 没有返回可用的传感器解释")
+                container.sensorNoteStore.putAll(parsed)
+                _local.update { it.copy(sensorExplain = SensorExplainState.Idle) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _local.update {
+                    it.copy(
+                        sensorExplain = SensorExplainState.Error(
+                            sanitize(e.message.orEmpty().ifBlank { "AI 解释失败" }, apiKey)
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -322,6 +398,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearAudioApiKey() {
         settingsStore.clearAudioApiKey()
+    }
+
+    fun setDebugMode(enabled: Boolean) {
+        settingsStore.setDebugMode(enabled)
+    }
+
+    /** Saves a custom main-analysis system prompt; blank or the default text restores the built-in one. */
+    fun saveCustomPrompt(text: String) {
+        val trimmed = text.trim()
+        val normalized = if (trimmed == ScenePromptBuilder.defaultSystemPrompt().trim()) "" else trimmed
+        settingsStore.saveCustomPrompt(normalized)
+    }
+
+    fun clearDebugTraces() {
+        container.debugTraceStore.clear()
     }
 
     suspend fun fetchModels(apiUrl: String, apiKeyInput: String?): Result<List<String>> {
@@ -612,6 +703,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val settings = settingsStore.snapshot()
         val apiKey = settingsStore.apiKey()
         if (!settings.configured || apiKey.isNullOrBlank()) {
+            container.debugTraceStore.recordLocal("分析前置检查", "模型尚未配置完整：缺少 API URL、API Key 或模型名，未发起网络请求")
             _local.update {
                 it.copy(
                     analysis = AnalysisUiState.Failed(
@@ -627,6 +719,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             container.frameExtractor.extractFramesBase64(capture.raw.clipFile)
         }.also { capture.frames = it }
         if (frames.isEmpty()) {
+            container.debugTraceStore.recordLocal("分析前置检查", "没能从录制片段里提取到画面，未发起网络请求")
             _local.update {
                 it.copy(analysis = AnalysisUiState.Failed("没能从录制片段里提取到画面，请重试或重新录制"))
             }
@@ -650,16 +743,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val catalogRefs = ScenePromptBuilder.buildCatalog(catalog).refs
         capture.catalog = catalog
         capture.catalogRefs = catalogRefs
-        if (catalogRefs.isEmpty()) {
-            _local.update {
-                it.copy(
-                    analysis = AnalysisUiState.Failed(
-                        "当前没有可用的行动能力：请确认已安装支付宝、美团等应用，或在“能力”页连接 MCP 服务器后再试。"
-                    )
-                )
-            }
-            return
-        }
 
         val profile = MemoryProfileBuilder.build(memoryStore.snapshot().records)
 
@@ -710,7 +793,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             observation = observation,
             catalog = catalog,
             memory = profile,
-            audioAttached = audioWavForMain != null
+            audioAttached = audioWavForMain != null,
+            customSystemPrompt = settings.customSystemPrompt
         )
 
         _local.update { it.copy(analysis = AnalysisUiState.Working("正在把画面、声音与传感器交给模型…")) }
@@ -783,7 +867,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         scene = scene,
                         options = ranked,
                         audioUsed = result.usedAudio || audioAnalysisKind != null,
-                        audioNote = finalAudioNote
+                        audioNote = finalAudioNote,
+                        answer = parsedFinal.answer
                     )
                 )
             }
@@ -791,7 +876,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             throw e
         } catch (e: AnalysisParseException) {
             _local.update {
-                it.copy(analysis = AnalysisUiState.Failed("模型返回格式无法解析，请重试分析"))
+                it.copy(
+                    analysis = AnalysisUiState.Failed(
+                        message = "模型返回格式无法解析，请重试分析（可查看调试日志中的响应报文）",
+                        detail = sanitize(e.message.orEmpty().take(160), apiKey)
+                    )
+                )
             }
         } catch (e: GatewayException) {
             val needsConfig = e.kind == GatewayErrorKind.AUTH || e.kind == GatewayErrorKind.NOT_CONFIGURED

@@ -67,7 +67,8 @@ fun ModelConfigScreen(
     viewModel: AppViewModel,
     state: AppUiState,
     onBack: () -> Unit,
-    onSaved: () -> Unit
+    onSaved: () -> Unit,
+    onOpenDebug: () -> Unit
 ) {
     val settings = state.settings
     var apiUrl by rememberSaveable { mutableStateOf(settings.apiUrl) }
@@ -408,6 +409,23 @@ fun ModelConfigScreen(
                         )
                     }
                 }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            GlassCard {
+                Text("调试模式与提示词", style = MaterialTheme.typography.titleMedium, color = Ivory)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "调用接口没有返回结果时，可在调试页查看每次请求与响应报文（图片、音频 base64 会省略，仅保存在内存）；也可以在那里修改主模型的系统提示词。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted
+                )
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton(
+                    text = "打开调试与提示词",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenDebug
+                )
             }
 
             if (error != null) {

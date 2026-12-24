@@ -6,6 +6,8 @@
 //   ?reject_audio=1   -> returns HTTP 400 when the request contains input_audio
 //   ?reject_params=1  -> returns HTTP 400 when temperature / max_tokens are present
 //   ?malformed=1      -> first attempt returns non-JSON prose (to exercise the format retry)
+//   ?answer=1         -> no tool matches: returns a description/science answer with options [] 
+//   ?empty=1          -> returns HTTP 200 with empty content and finish_reason=length
 import http from "node:http";
 import { readFileSync } from "node:fs";
 
@@ -19,6 +21,8 @@ const ENV_REJECT_AUDIO = process.env.MOCK_REJECT_AUDIO === "1";
 const ENV_REJECT_PARAMS = process.env.MOCK_REJECT_PARAMS === "1";
 const ENV_MALFORMED = process.env.MOCK_MALFORMED === "1";
 const ENV_ASR_FAIL = process.env.MOCK_ASR_FAIL === "1";
+const ENV_ANSWER_FALLBACK = process.env.MOCK_ANSWER_FALLBACK === "1";
+const ENV_EMPTY = process.env.MOCK_EMPTY === "1";
 const ASR_TEXT = "请帮我进站，我要坐地铁赶早高峰。";
 const AUDIO_DESCRIPTION =
   "环境声：持续的地铁铁轨摩擦声与报站提示音，夹杂人群嘈杂；人声：有人提到“进站”“赶早高峰”，语气匆忙。";
@@ -169,8 +173,76 @@ function pickScene(userText) {
   return SCENES.generic;
 }
 
-function buildAnalysis(userText, catalog) {
+const ANSWERS = {
+  flower: {
+    title: "这是一朵花",
+    content: "画面里是一朵花。花是植物的繁殖器官，用颜色和气味吸引昆虫传粉，之后结出种子。"
+  },
+  computer: {
+    title: "这是一台笔记本电脑",
+    content: "画面里是一台笔记本电脑。它把屏幕、键盘、触控板和电池集成在一起，用来办公、学习、上网和看视频。"
+  },
+  generic: {
+    title: "此刻看到的事物",
+    content: "眼前没有需要调用工具处理的事项，AI 把看到的内容记下来并做了简单描述。"
+  }
+};
+
+function pickAnswer(userText) {
+  if (/花|flower|植物|玫瑰|向日葵/.test(userText)) return ANSWERS.flower;
+  if (/电脑|computer|laptop|笔记本/.test(userText)) return ANSWERS.computer;
+  return ANSWERS.generic;
+}
+
+function parseSensorMetadata(text) {
+  const raw = extractBlock(text, "sensor_metadata_json");
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed.sensors) ? parsed.sensors : [];
+  } catch {
+    return [];
+  }
+}
+
+function sensorPreset(id) {
+  const s = String(id || "").toLowerCase();
+  if (/pickup|raise|pick_up/.test(s)) {
+    return { name: "拿起检测", description: "检测手机被从桌面或口袋拿起，用于亮屏或唤醒手势。" };
+  }
+  if (/free_fall|drop/.test(s)) {
+    return { name: "跌落检测", description: "检测手机自由落体或突然下坠，用于触发跌落保护。" };
+  }
+  if (/lux|light|als/.test(s)) {
+    return { name: "环境光检测", description: "厂商扩展的环境光传感器，用于感知周围明暗并调节亮度。" };
+  }
+  if (/orientation|direction/.test(s)) {
+    return { name: "设备朝向", description: "判断手机当前的朝向或姿态变化。" };
+  }
+  if (/gyro/.test(s)) {
+    return { name: "陀螺仪扩展", description: "厂商扩展的角速度传感器，用于检测旋转与抖动。" };
+  }
+  if (/accel/.test(s)) {
+    return { name: "加速度扩展", description: "厂商扩展的加速度传感器，用于检测运动与姿态。" };
+  }
+  return { name: "厂商自定义传感器", description: "系统厂商上报的非标准传感器，具体用途需结合设备型号判断。" };
+}
+
+function buildAnalysis(userText, catalog, forceAnswer = false) {
   const scene = pickScene(userText);
+  const sceneJson = {
+    title: scene.title,
+    summary: scene.summary,
+    confidence: 0.86,
+    signals: scene.signals.slice(0, 6)
+  };
+  if (forceAnswer || catalog.length === 0) {
+    return {
+      scene: sceneJson,
+      answer: pickAnswer(userText),
+      options: []
+    };
+  }
   const refs = new Map(catalog.map((c) => [c.ref, c]));
   const ordered = [];
 
@@ -220,17 +292,12 @@ function buildAnalysis(userText, catalog) {
   });
 
   return {
-    scene: {
-      title: scene.title,
-      summary: scene.summary,
-      confidence: 0.86,
-      signals: scene.signals.slice(0, 6)
-    },
+    scene: sceneJson,
     options
   };
 }
 
-function completionResponse(content) {
+function completionResponse(content, finishReason = "stop") {
   return {
     id: `chatcmpl-mock-${Date.now()}`,
     object: "chat.completion",
@@ -240,7 +307,7 @@ function completionResponse(content) {
       {
         index: 0,
         message: { role: "assistant", content },
-        finish_reason: "stop"
+        finish_reason: finishReason
       }
     ],
     usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
@@ -332,6 +399,23 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    const sensorList = parseSensorMetadata(userText);
+    if (sensorList) {
+      const items = sensorList.map((s) => {
+        const preset = sensorPreset(String(s.id || s.name || ""));
+        return { id: s.id, name: preset.name, description: preset.description };
+      });
+      console.log(
+        `[mock-model] sensor explain: sensors=${sensorList.length} -> items=${items.map((i) => `${i.id}=${i.name}`).join("|") || "(none)"}`
+      );
+      return sendJson(res, 200, completionResponse(JSON.stringify({ items })));
+    }
+
+    if (url.searchParams.get("empty") === "1" || ENV_EMPTY) {
+      console.log(`[mock-model] empty content -> 200 (finish_reason=length)`);
+      return sendJson(res, 200, completionResponse("", "length"));
+    }
+
     // Audio-understanding stage: an audio-carrying request with no capability catalog asks only
     // for a plain-text description of speech + ambient sound (not the scene-analysis JSON).
     if (hasAudioPart(body) && !userText.includes("capability_catalog_json")) {
@@ -348,11 +432,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     const catalog = parseCatalog(userText);
-    const analysis = buildAnalysis(userText, catalog);
+    const forceAnswer = url.searchParams.get("answer") === "1" || ENV_ANSWER_FALLBACK;
+    const analysis = buildAnalysis(userText, catalog, forceAnswer);
     const content = JSON.stringify(analysis);
     const analysisKind = /"audioAnalysisKind"\s*:\s*"([a-z_]+)"/.exec(userText)?.[1] || "none";
     console.log(
-      `[mock-model] chat: ${messages.length} messages, images=${countParts(messages, "image_url")}, audio=${hasAudioPart(body)}, analysis=${analysisKind}, catalog=${catalog.length}, scene=${analysis.scene.title}, options=${analysis.options.map((o) => o.ref).join("|") || "(none)"}`
+      `[mock-model] chat: ${messages.length} messages, images=${countParts(messages, "image_url")}, audio=${hasAudioPart(body)}, analysis=${analysisKind}, catalog=${catalog.length}, scene=${analysis.scene.title}, options=${analysis.options.map((o) => o.ref).join("|") || "(none)"}, answer=${analysis.answer ? analysis.answer.title : "(none)"}`
     );
     return sendJson(res, 200, completionResponse(content));
   }
@@ -374,6 +459,6 @@ server.listen(PORT, HOST, () => {
   console.log("  POST /v1/chat/completions");
   console.log("  POST /v1/speech_to_text  (multipart: model + file)");
   console.log("  POST /v1/audio/transcriptions  (OpenAI-style alias)");
-  console.log("  flags: ?reject_audio=1  ?reject_params=1  ?malformed=1");
-  console.log(`  env   : MOCK_REJECT_AUDIO=${ENV_REJECT_AUDIO ? 1 : 0}  MOCK_REJECT_PARAMS=${ENV_REJECT_PARAMS ? 1 : 0}  MOCK_MALFORMED=${ENV_MALFORMED ? 1 : 0}  MOCK_ASR_FAIL=${ENV_ASR_FAIL ? 1 : 0}`);
+  console.log("  flags: ?reject_audio=1  ?reject_params=1  ?malformed=1  ?answer=1  ?empty=1");
+  console.log(`  env   : MOCK_REJECT_AUDIO=${ENV_REJECT_AUDIO ? 1 : 0}  MOCK_REJECT_PARAMS=${ENV_REJECT_PARAMS ? 1 : 0}  MOCK_MALFORMED=${ENV_MALFORMED ? 1 : 0}  MOCK_ASR_FAIL=${ENV_ASR_FAIL ? 1 : 0}  MOCK_ANSWER_FALLBACK=${ENV_ANSWER_FALLBACK ? 1 : 0}  MOCK_EMPTY=${ENV_EMPTY ? 1 : 0}`);
 });

@@ -2,7 +2,7 @@
 
 > 以手机为感官，让 AI 触碰真实世界。
 
-一款本地优先的 Android 应用（包名 `com.aitouchingworld.app`）：长按“AI 键”录制一段带声音的短视频，同时采集全量传感器、定位、时间、电量与网络状态；由你配置的 OpenAI 兼容多模态模型判断你此刻的场景，给出**恰好三个**可执行选项；只有在你点选后，它才会调用 HTTP MCP 工具或拉起 Android 深链。没有账号、没有服务端、数据只在本机。
+一款本地优先的 Android 应用（包名 `com.aitouchingworld.app`）：长按“AI 键”录制一段带声音的短视频，同时采集全量传感器、定位、时间、电量与网络状态；由你配置的 OpenAI 兼容多模态模型判断你此刻的场景，给出**恰好三个**可执行选项（没有真正合适的工具时，还会给出“观察与科普”回答）；只有在你点选后，它才会调用 HTTP MCP 工具或拉起 Android 深链。没有账号、没有服务端、数据只在本机。
 
 <p align="center">
   <img src="artifacts/promo_poster.png" alt="AI 正在触碰世界 · 宣传海报" width="360" />
@@ -12,12 +12,13 @@
 
 ## 功能总览
 
-1. **配置多模态模型**：填写 OpenAI 兼容 API URL、API Key（掩码显示、Android Keystore AES-256-GCM 加密存储）与模型名；支持拉取模型列表、测试连接、开关“发送语音”、调整录制时长 3–8 秒（默认 6 秒）。还可选配**独立的声音分析模型**（独立 API URL、可选独立 Key、模型名）：采集后先把 6 秒 WAV 交给它分析，再把文字结果（ASR 转写或音频理解描述）随 4 张关键帧与传感器一起发给主模型。
-2. **检测全部传感器**：枚举手机全部传感器并展示类型、厂商、版本、功耗、量程、分辨率、最小延迟，标注受限传感器；采集时聚合 min/max/avg/last/count。
+1. **配置多模态模型**：填写 OpenAI 兼容 API URL、API Key（掩码显示、Android Keystore AES-256-GCM 加密存储）与模型名；支持拉取模型列表、测试连接、开关“发送语音”、调整录制时长 3–8 秒（默认 6 秒）。还可选配**独立的声音分析模型**（独立 API URL、可选独立 Key、模型名）：采集后先把 6 秒 WAV 交给它分析，再把文字结果（ASR 转写或音频理解描述）随 4 张关键帧与传感器一起发给主模型。模型配置页底部另有“调试模式与提示词”入口：调试模式默认开启（仅在内存中记录最近 30 条请求/响应报文），并可编辑主模型系统提示词（留空保存或与默认一致时恢复内置默认）。
+2. **检测全部传感器**：枚举手机全部传感器并展示类型、厂商、版本、功耗、量程、分辨率、最小延迟，标注受限传感器；采集时聚合 min/max/avg/last/count。传感器卡片同时显示内置中文词典的中文名与作用说明（覆盖 API 35 标准 `android.sensor.*` 类型）；词典未收录的厂商自定义传感器可点击“让 AI 解释未知传感器”——只把传感器元数据（类型、厂商、量程、功耗等，不含位置/画面/语音/记忆）发给主模型，返回的中文名与作用缓存到 `files/sensor_notes.json`。
 3. **发现 AI 助手与 MCP**：扫描已安装应用的 AI 助手、MCP 声明（meta-data 端点与 `mcp://` 声明探测），管理 HTTP MCP 服务器（Streamable HTTP，JSON/SSE，`tools/list` 游标分页，`tools/call` 仅在用户点选后发出），并按已安装应用动态生成内置 Android 能力目录。
-4. **长按“AI 键”触碰世界**：首页水幕涟漪 AI 键（600 ms 长按），或 Quick Settings 磁贴 / 桌面快捷方式直达采集。录制带声音的短视频，同时采样传感器、定位、时间、电量、网络；多模态模型分析场景并给出三个可选项（不足时用 `local:record_only`“只记下这一刻”兜底），点选后执行 MCP 或 Android 深链。
+4. **长按“AI 键”触碰世界**：首页水幕涟漪 AI 键（600 ms 长按），或 Quick Settings 磁贴 / 桌面快捷方式直达采集。录制带声音的短视频，同时采样传感器、定位、时间、电量、网络；多模态模型分析场景并给出三个可选项（不足时用 `local:record_only`“只记下这一刻”兜底），点选后执行 MCP 或 Android 深链。没有真正合适的工具（或能力目录为空）时，模型可返回可选 `answer`（中文描述或科普，如“这是一台笔记本电脑”“这是一朵花”）：结果页在场景卡片下方显示“观察与科普”卡片，三张选项卡片保持本地兜底“只记下这一刻”，选项区标题提示“没有匹配到合适的工具”。
 5. **本地记忆**：记录每次展示、选择与执行结果；根据历史生成 ≤1200 字的本地画像放进提示词，并按 `(selected+1)/(offered+2)×2−1` 做轻量重排与“你曾选择 N 次”标注；可在记忆页倒序查看并二次确认清空。
 6. **无服务端、全本地**：没有账号、没有自建服务端、没有同步；网络请求只发往你配置的模型端点与你启用的 MCP 服务器；原始音视频只存在于缓存目录并在离开结果页/启动清理时删除，长期记忆仅保存文字摘要与结构化元数据，不含原始媒体与经纬度坐标。
+7. **调试模式与自定义提示词**：模型配置页底部“调试模式与提示词”进入调试页：默认开启调试模式（仅在内存中记录最近 30 条模型/声音分析请求与响应报文，图片与音频 base64 替换为占位，不记录 `Authorization` 与 API Key，不落盘，可一键清空）；可编辑主模型系统提示词并保存自定义或恢复默认，修改只影响后续主模型场景分析与科普兜底（用户消息中的数据区块与输出 JSON 结构要求照常附加）。失败结果页也提供“查看调试日志（请求/响应报文）”入口，空响应会同时报告 `finish_reason` 与响应摘要。
 
 ## 交付物与目录
 
@@ -28,7 +29,7 @@
 | `android/` | 完整 Android 工程（Kotlin 2.1.0、AGP 8.7.3、Compose Material 3、CameraX、OkHttp、kotlinx.serialization，Gradle Wrapper 8.11.1） |
 | `scripts/build-android.ps1` | 一键定位工具链、写 `local.properties`、跑单测、构建并复制 APK |
 | `scripts/mock-model-server.mjs` / `scripts/mock-mcp-server.mjs` | 零依赖的 OpenAI 兼容模型 Mock 与 Streamable HTTP MCP Mock |
-| `scripts/verify-mocks.mjs` | 启动两个 Mock 并做 HTTP 往返自检（35 项断言） |
+| `scripts/verify-mocks.mjs` | 启动两个 Mock 并做 HTTP 往返自检（42 项断言） |
 | `scripts/compose_branding.py` | 用 Pillow 完成海报中文排版、图标裁切与多密度输出 |
 | `design/icon_source.png` / `design/promo_poster_raw.png` | 图像生成工具产出的无文字源图 |
 | `docs/architecture.md` | 架构、数据流、记忆公式、MCP 发现边界、测试策略与已知限制 |
@@ -69,7 +70,7 @@ cd android
 - 包名 / 版本：`com.aitouchingworld.app`，`versionName 1.0.0`（`versionCode 1`）
 - SDK：`minSdk 26`，`targetSdk 35`，`compileSdk 35`
 - 大小：`23,792,661` 字节（约 `22.69 MB`）
-- SHA-256：`BD620363F001B6675F4B87B3A59C4E0D2CE29BCC34AF20D9F7D3BA4EC5C861FF`
+- SHA-256：`A3BD75856CB80B002A043A29A166CB9102DD26D687E18ED97C1F65FDA1AC416B`
 - 签名：Debug 证书，APK Signature Scheme v2（`apksigner verify` 通过）
 - 权限：`INTERNET`、`ACCESS_NETWORK_STATE`、`CAMERA`、`RECORD_AUDIO`、`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`QUERY_ALL_PACKAGES`、`BODY_SENSORS`（可选传感器）
 - 启动 Activity：`com.aitouchingworld.app.MainActivity`
@@ -120,6 +121,10 @@ node scripts\verify-mocks.mjs
   ```powershell
   $env:MOCK_ASR_FAIL = '1'; node scripts\mock-model-server.mjs
   ```
+- Mock 模型的兜底与调试开关：
+  - **科普兜底回答**：`?answer=1` 或环境变量 `MOCK_ANSWER_FALLBACK=1`（或请求里的能力目录为空）时返回 `{"scene":…,"answer":{"title","content"},"options":[]}`；按请求文本关键词挑选回答（含 flower→“这是一朵花”、computer→“这是一台笔记本电脑”，否则“此刻看到的事物”），主聊天日志追加 `answer=<title|(none)>`。
+  - **模拟空响应**：`?empty=1` 或环境变量 `MOCK_EMPTY=1` 时 `/v1/chat/completions` 返回 HTTP 200 但 `content` 为空、`finish_reason="length"`（日志 `empty content -> 200 (finish_reason=length)`），用于验证失败页与调试报文。
+  - **传感器解释**：请求文本含 `<sensor_metadata_json>` 时返回 `{"items":[{"id","name","description"}]}`（按类型给出“跌落检测”“环境光检测”“设备朝向”等中文名与作用，其余归为“厂商自定义传感器”），日志打印 `sensor explain: sensors=N -> items=…`。
 - **声音分析模型配置规则**（模型配置页「声音分析模型（可选）」区块）：
   - 声音分析 API URL 填基础地址（如 MiniMax `https://api.minimax.cn/v1`）→ 自动识别为 ASR 转写，保存为 `…/v1/speech_to_text`；填 `…/speech_to_text` 或 `…/audio/transcriptions` 原样使用；填 `…/chat/completions` → 识别为音频理解（OpenAI 兼容 `input_audio`，可描述环境声/声学事件，如通义 Qwen-Omni 系）。
   - 声音分析 API KEY 可留空，留空时复用主模型 API Key；单独填写则用 `audio_api_key` 独立加密保存，可单独清除。
@@ -133,7 +138,9 @@ node scripts\verify-mocks.mjs
 - **API Key 与 MCP Token**：通过 Android Keystore 中的 AES-256-GCM 密钥（`SecureBox`，alias `aitw_master_v1`）加密后存于应用私有 `SharedPreferences`；主模型 Key（`llm_api_key`）与可选的声音分析 Key（`audio_api_key`）分开加密保存；界面与错误信息不显示密钥，异常文本经 `sanitize` 过滤 API Key 与 `Bearer` 片段。
 - **音频去向**：配置了声音分析模型时，6 秒 WAV 只发往该声音分析端点，主模型只收到它的文字结果（转写或声音描述）；未配置时 WAV 随主模型请求发送；关闭“发送语音”后不处理也不发送音频。
 - **备份与迁移**：`android:allowBackup="false"`，`dataExtractionRules` 同时禁止云备份与设备迁移，避免密钥与密文一起被带走。
-- **记忆文件**：`files/memory.json` 只含文字摘要、位置标签、三个选项、选择与执行结果；不含原始音视频/关键帧/完整音频/坐标/密钥。`files/mcp_servers.json` 只含服务器元数据与工具缓存，Token 单独加密存放。
+- **记忆文件**：`files/memory.json` 只含文字摘要、位置标签、三个选项、选择与执行结果；不含原始音视频/关键帧/完整音频/坐标/密钥。`files/mcp_servers.json` 只含服务器元数据与工具缓存，Token 单独加密存放。`files/sensor_notes.json` 只保存 AI 解释出的传感器中文名、作用与时间戳。
+- **调试报文**：调试模式记录只存于应用内存（最多 30 条），不写入磁盘或日志；记录请求体与响应原文时把 data URL 与 `"data"` 字段中 ≥48 字符的 base64 替换为 `<base64 已省略 N 字符>`，不记录 `Authorization` 头与 API Key；关闭开关即停止记录，可一键清空。
+- **传感器 AI 解释**：内置中文词典在本地；AI 解释请求只发送传感器元数据（id、名称、厂商、类型、版本、量程、分辨率、功耗、延迟、是否唤醒、上报模式），不包含位置、画面、语音、记忆或能力目录。
 - **相机与麦克风**：在采集页先说明用途再由系统请求；任一被拒都不会在未提示的情况下录制，而是显示原因与返回/重试操作。
 - **定位**：被拒仍可采集，但会标注缺少位置并使用“位置未知”；不申请后台定位。
 - **缓存媒体**：`cache/captures/<sessionId>/clip.mp4` 等仅用于当次分析与重试；离开结果页、开始新采集或应用启动时清理超过 24 小时的目录。
@@ -168,9 +175,9 @@ node scripts\verify-mocks.mjs
 
 | 项目 | 结果 |
 | --- | --- |
-| JVM 单测 `:app:testDebugUnitTest` | **17 个测试类、137 个用例，0 失败 / 0 跳过**（报告：`android/app/build/reports/tests/testDebugUnitTest/index.html`） |
+| JVM 单测 `:app:testDebugUnitTest` | **20 个测试类、165 个用例，0 失败 / 0 跳过**（报告：`android/app/build/reports/tests/testDebugUnitTest/index.html`） |
 | 定向记忆测试 `--tests "*Memory*" --tests "*OptionRanker*"` | 通过 |
-| `scripts/verify-mocks.mjs` | **35/35 断言通过**（模型列表、Bearer 401、能力目录三选项、音频/参数拒绝、格式纠正、`/v1/speech_to_text` 鉴权与转写、`/v1/audio/transcriptions` 别名、音频理解 `input_audio` 分支、`analysis=asr_transcript` 主聊天日志、MCP 握手、404 过期、分页 2+1、tools/call、`isError`、未知工具、SSE） |
+| `scripts/verify-mocks.mjs` | **42/42 断言通过**（模型列表、Bearer 401、能力目录三选项、音频/参数拒绝、格式纠正、`/v1/speech_to_text` 鉴权与转写、`/v1/audio/transcriptions` 别名、音频理解 `input_audio` 分支、`analysis=asr_transcript` 主聊天日志、空内容 `?empty=1` 返回 `finish_reason=length`、空能力目录与 `?answer=1` 科普兜底、传感器元数据解释返回 items 与日志、MCP 握手、404 过期、分页 2+1、tools/call、`isError`、未知工具、SSE） |
 | `scripts/build-android.ps1` | 退出码 0，产出 `artifacts/ai-is-touching-world-debug.apk` |
 | `aapt2 dump badging` / `aapt2 dump resources` | 包名、版本、minSdk/targetSdk、权限、启动 Activity、`drawable/promo_poster`、各密度图标与自适应图标 XML 均存在 |
 | `apksigner verify` | v2 签名校验通过（Android Debug 证书） |
@@ -203,6 +210,22 @@ node scripts\verify-mocks.mjs
 
 说明：真机系统（ColorOS / Android 16）禁止 shell 用户执行 `pm grant`、`pm revoke` 与 `pm clear`（`Neither user 2000 nor current process has GRANT/REVOKE_RUNTIME_PERMISSIONS`、`CLEAR_APP_USER_DATA`），因此权限均通过真实系统权限弹窗授予；补测权限拒绝分支时，通过卸载重装 APK 重置运行时权限，再由 adb 在系统权限面板点「取消」（等同用户拒绝）触发。验证期间曾临时切换系统输入法以完成 `adb input text`，结束后已恢复原输入法（`com.tencent.wetype/.plugin.hld.WxHldService`）。补测声音分析链路时，全新安装后拒绝了 ColorOS「读取应用列表」权限，能力扫描只看到 1 个已安装包、内置入口为 0，因此通过手动添加 Mock MCP 服务器提供 3 个工具进入能力目录（首次安装出现的「安装增强防护」与锁屏密码确认由用户本人在手机上完成）。
 
+### 真机补测：调试报文、传感器中文与科普兜底（2026-12-25 凌晨）
+
+设备同上（一加 11，`8b8f27a9`，Android 16 / API 36）。安装新构建的 Debug APK（`adb install -r` 直接 `Success`，沿用原配置：主模型 `mock-multimodal`、声音分析 `asr-1.0` 指向 `http://127.0.0.1:8787/v1/speech_to_text`、36 个传感器其中 16 个不在内置词典中），Mock 模型（8787）经 `adb reverse` 访问。
+
+| 步骤 | 真机实际结果 | 证据 |
+| --- | --- | --- |
+| 传感器中文词典 | 感官页卡片显示中文名与作用说明（如“加速度计 / bmi26x Accelerometer Non-wakeup / 测量三个方向的…”、“重力传感器”、“线性加速度传感器”），顶部提示“有 16 个传感器不在内置词典中”与“让 AI 解释未知传感器（16 个）”按钮 | `docs/screenshots/34_sensors_chinese.png` |
+| AI 解释未知传感器 | 点击后 Mock 日志 `sensor explain: sensors=16 -> items=…`（如 `qti.sensor.lux_aod=环境光检测`、`android.sensor.device_orientation=设备朝向`、`free_fall=跌落检测`），页面显示“已缓存 16 个 AI 解释”、按钮变为“重新让 AI 解释未知传感器（16 个）”；滚动到厂商传感器卡片显示“环境光检测 + AI 解释标签 + qti.sensor.lux_aod + 厂商扩展的环境光传感器…” | `docs/screenshots/35_sensor_ai_explain.png`、`36_sensor_ai_card.png` |
+| 调试页 | 模型页底部“调试模式与提示词 → 打开调试与提示词”进入调试页：默认开启的调试开关、可编辑的主模型系统提示词（预填内置默认）、最近报文列表（已记录传感器解释请求 1 条） | `docs/screenshots/37_debug_screen.png` |
+| 自定义提示词生效 | 在提示词中加入 ASCII 标记 `ZZZ` 并保存（胶囊变“自定义”，提示“已保存自定义提示词，后续分析生效”）；回首页长按采集分析成功（结果页“地铁闸机前”，Mock 日志 `chat: 2 messages, images=4, audio=false, analysis=asr_transcript, catalog=11, scene=地铁闸机前, options=(none), answer=(none)`）；回到调试页展开“主模型分析”记录，屏幕上可见请求体开头为 `{"role":"system","content":"…用户主动长按 ZZZ 了“AI 键”…"}`，证明自定义提示词原样进入请求（该屏文字以界面检查确认，未单独另存截图） | `docs/screenshots/38_prompt_custom.png`、`docs/screenshots/39_debug_trace.png` |
+| 报文脱敏与响应 | 调试页展开“主模型分析”记录：请求报文含系统/用户消息与 4 帧图片，base64 均显示为 `<base64 已省略 6404 字符>` 等占位，响应报文含 `choices[0].message.content`；请求与页面均无 `sk-mock`/API Key | `docs/screenshots/39_debug_trace.png` |
+| 恢复默认提示词 | 点击“恢复默认”后胶囊变“内置默认”，状态“已恢复默认提示词”；`run-as` 读 `shared_prefs/aitw_settings.xml` 确认 `customSystemPrompt` 为空串、`debugMode` 仍为 `true`、文件中搜不到 `ZZZ` | UI dump 与 `run-as grep` |
+| 科普兜底回答 | 以 `MOCK_ANSWER_FALLBACK=1` 重启 Mock 后长按采集：结果页场景卡下方出现“观察与科普”卡片（胶囊“无合适工具时的回答”，标题“此刻看到的事物”，正文“眼前没有需要调用工具处理的事项，AI 把看到的内容记下来并做了简单描述。”），选项区标题为“没有匹配到合适的工具 · 点选只会把这一刻记入本地记忆”，三张卡片均为“只记下这一刻 / 本地兜底”；Mock 日志 `chat: 2 messages, images=4, audio=false, analysis=asr_transcript, catalog=11, scene=地铁闸机前, options=(none), answer=此刻看到的事物` | `docs/screenshots/40_answer_fallback.png` |
+| 失败页调试入口（空内容） | 以 `MOCK_EMPTY=1` 重启 Mock 后长按采集：Mock 日志 `empty content -> 200 (finish_reason=length)`；失败页显示“模型返回了空内容（finish_reason=length）”与响应技术摘要，并提供“查看调试日志（请求/响应报文）”按钮 | `docs/screenshots/41_failure_page.png` |
+| 失败记录可查 | 从失败页点“查看调试日志”进入调试页（最近报文 7 条），展开最新主模型分析记录：请求尾部 4 帧图片均显示 base64 占位，“响应报文”显示 `{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}],"usage":{…全 0}}` | `docs/screenshots/42_failure_trace.png` |
+
 ### 真机未覆盖项
 
 以下分支未在真机上逐项执行，仅由 JVM 单测 / Mock 自检 / 代码审查覆盖：
@@ -212,6 +235,7 @@ node scripts\verify-mocks.mjs
 - MCP 自动发现候选的“添加并连接”流程（真机上未发现带 MCP 声明的第三方应用，声明数为 0；手动添加路径已验证）；
 - `?sse=1` SSE 响应的真机路径（该开关由 `verify-mocks.mjs` 与 `McpHttpClientTest` 覆盖）、内置 Android 应用/支付宝乘车码深链的点击执行（本次点选的是 MCP 选项）、录制 3–8 秒中的非默认时长与“1 秒后提前完成”；
 - 强制停止并重启应用后的持久化回读与 MCP 重连。
+- 真实第三方模型端点在调试模式/自定义提示词/传感器解释/科普兜底上的表现（本轮全部使用本机 Mock：科普兜底由 `MOCK_ANSWER_FALLBACK=1` 触发、空内容失败由 `MOCK_EMPTY=1` 模拟；真实大模型生成的传感器释义与科普内容质量未评估）；调试模式关闭后不记录、30 条上限淘汰由 JVM 单测（`DebugTraceStoreTest`）覆盖，未在真机压测超过 30 条时的滚动表现；自定义提示词只验证了 ASCII 短标记能进入请求，未验证复杂多行中文提示词在真机输入法下的完整编辑交互。
 
 ## 已知取舍
 
@@ -220,6 +244,10 @@ node scripts\verify-mocks.mjs
 - MCP 会话只保存在内存中；进程重启后需重新连接（工具缓存仍在）。
 - 解析模型输出的 `arguments` 非对象时置空；模型返回的未知/重复/无标题选项会被丢弃，合法项不足 3 个时用 `local:record_only` 补齐，全部不合法时显示三张兜底卡片。
 - 一次触碰只执行一个行动；执行成功后其余卡片禁用。
+- 调试记录只存内存（最多 30 条），退出应用即丢失、不写入磁盘日志；请求体截断到 20000 字符、响应截断到 12000 字符（超出会标注原文总长度）。
+- 自定义系统提示词只替换主模型场景分析的系统提示词；数据区块、输出 JSON 结构要求与音频感官说明仍由应用追加，传感器解释与声音分析提示词不受影响；留空保存或与默认一致时恢复内置默认。
+- 零合法选项时仍展示三张“只记下这一刻”本地兜底卡（保持原有“始终三个可选项”的规格），`answer` 以单独的“观察与科普”卡片展示。
+- AI 传感器解释只针对内置词典未收录的传感器，且只发送元数据；结果按传感器 key 缓存在 `files/sensor_notes.json`，可点击按钮重新请求。
 
 ## OpenSpec
 

@@ -105,7 +105,9 @@ class ScenePromptBuilderTest {
 
         val system = payload.systemPrompt
         assertTrue(system.contains("不可信数据"))
-        assertTrue(system.contains("恰好给出 3 个不同选项"))
+        assertTrue(system.contains("最多 3 个且彼此不同"))
+        assertTrue(system.contains("options 必须返回空数组 []"))
+        assertTrue(system.contains("answer 中给出中文描述或科普"))
         assertTrue(system.contains("local:record_only 仅由系统兜底"))
         assertTrue(system.contains("scene"))
         assertTrue(system.contains("options"))
@@ -277,5 +279,56 @@ class ScenePromptBuilderTest {
         assertEquals(0, result.omittedCount)
         assertTrue(result.json.contains("android_intent"))
         assertTrue(result.json.contains("mcp_tool"))
+    }
+
+    @Test
+    fun emptyCatalogAsksForAnswerInsteadOfOptions() {
+        val payload = ScenePromptBuilder.build(
+            observation(),
+            emptyList(),
+            MemoryProfileBuilder.build(emptyList()),
+            audioAttached = false
+        )
+        val user = payload.userText
+        assertTrue(user.contains("\"capabilities\":[]"))
+        assertTrue(user.contains("没有任何可用能力"))
+        assertTrue(user.contains("options 必须为空数组 []"))
+        assertTrue(user.contains("answer"))
+        assertFalse(user.contains("恰好返回三个不同选项"))
+    }
+
+    @Test
+    fun nonEmptyCatalogAllowsAnswerFallbackWhenNothingFits() {
+        val payload = ScenePromptBuilder.build(
+            observation(),
+            builtIns(),
+            MemoryProfileBuilder.build(emptyList()),
+            audioAttached = false
+        )
+        assertTrue(payload.userText.contains("如果没有合适的能力，options 返回空数组 [] 并用 answer"))
+        assertTrue(payload.systemPrompt.contains("电脑、花草、建筑、动物、食物"))
+    }
+
+    @Test
+    fun customSystemPromptOverridesDefaultAndBlankFallsBack() {
+        val custom = ScenePromptBuilder.build(
+            observation(),
+            builtIns(),
+            MemoryProfileBuilder.build(emptyList()),
+            audioAttached = true,
+            customSystemPrompt = "  你是我的自定义提示词  "
+        )
+        assertEquals("你是我的自定义提示词", custom.systemPrompt)
+        assertFalse(custom.systemPrompt.contains("AI-is-touching-world"))
+
+        val blank = ScenePromptBuilder.build(
+            observation(),
+            builtIns(),
+            MemoryProfileBuilder.build(emptyList()),
+            audioAttached = true,
+            customSystemPrompt = "   "
+        )
+        assertEquals(ScenePromptBuilder.defaultSystemPrompt(), blank.systemPrompt)
+        assertTrue(ScenePromptBuilder.defaultSystemPrompt().contains("兜底回答"))
     }
 }

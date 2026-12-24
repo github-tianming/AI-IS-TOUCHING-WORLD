@@ -52,6 +52,7 @@ data class RawScene(
 @Serializable
 data class RawAnalysis(
     val scene: RawScene? = null,
+    val answer: JsonElement? = null,
     val options: List<RawModelOption>? = null
 )
 
@@ -75,10 +76,16 @@ data class RankedOption(
     val ref: String get() = option.ref
 }
 
+data class AnswerInsight(
+    val title: String,
+    val content: String
+)
+
 data class ParsedAnalysis(
     val scene: SceneInsight,
     val options: List<AnalysisOption>,
-    val droppedCount: Int = 0
+    val droppedCount: Int = 0,
+    val answer: AnswerInsight? = null
 )
 
 object FallbackOptions {

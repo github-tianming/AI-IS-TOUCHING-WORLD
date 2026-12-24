@@ -4,9 +4,11 @@ import android.app.Application
 import android.content.Context
 import com.aitouchingworld.app.data.McpServerStore
 import com.aitouchingworld.app.data.MemoryStore
+import com.aitouchingworld.app.data.SensorNoteStore
 import com.aitouchingworld.app.data.SettingsStore
 import com.aitouchingworld.app.platform.AudioWavExtractor
 import com.aitouchingworld.app.platform.CaptureFiles
+import com.aitouchingworld.app.platform.DebugTraceStore
 import com.aitouchingworld.app.platform.EnvironmentSampler
 import com.aitouchingworld.app.platform.IntentDispatcher
 import com.aitouchingworld.app.platform.LocationSampler
@@ -26,9 +28,11 @@ class AppContainer(context: Context) {
     val settingsStore = SettingsStore(appContext, secureBox)
     val memoryStore = MemoryStore(File(appContext.filesDir, "memory.json"))
     val mcpServerStore = McpServerStore(File(appContext.filesDir, "mcp_servers.json"), secureBox)
+    val sensorNoteStore = SensorNoteStore(File(appContext.filesDir, "sensor_notes.json"))
+    val debugTraceStore = DebugTraceStore(enabledProvider = { settingsStore.snapshot().debugMode })
 
-    val modelGateway = ModelGateway()
-    val speechClient = SpeechClient()
+    val modelGateway = ModelGateway(traceStore = debugTraceStore)
+    val speechClient = SpeechClient(traceStore = debugTraceStore)
     val mcpClient = McpHttpClient()
     val capabilityScanner = PackageCapabilityScanner(appContext)
     val sensorCollector = SensorCollector(appContext)

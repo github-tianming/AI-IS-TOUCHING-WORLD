@@ -43,7 +43,10 @@ data class AudioStageResult(
  *  - [AudioStageMode.UNDERSTANDING]: OpenAI-compatible `chat/completions` with an `input_audio`
  *    WAV part, returning a free-text description of speech plus ambient sound/acoustic events.
  */
-class SpeechClient(private val client: OkHttpClient = defaultClient()) {
+class SpeechClient(
+    private val client: OkHttpClient = defaultClient(),
+    private val traceStore: DebugTraceStore? = null
+) {
 
     suspend fun analyze(
         endpoint: AudioEndpoint,
@@ -73,7 +76,20 @@ class SpeechClient(private val client: OkHttpClient = defaultClient()) {
             .addFormDataPart("file", "clip.wav", wavBytes.toRequestBody(AUDIO_MEDIA))
             .build()
         val request = buildRequest(url, apiKey) { post(body) }
-        val (code, responseBody) = execute(request)
+        val summary = buildJsonObject {
+            put("model", model)
+            put("response_format", "json")
+            put(
+                "file",
+                buildJsonObject {
+                    put("name", "clip.wav")
+                    put("bytes", wavBytes.size)
+                    put("content_type", "audio/wav")
+                    put("note", "multipart 二进制音频，调试日志仅记录摘要")
+                }
+            )
+        }.toString()
+        val (code, responseBody) = executeTracked(request, "声音分析（转写）", url, model, summary)
         if (code !in 200..299) throw httpException(code, responseBody)
         val root = parseObject(responseBody)
         val text = (root["text"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
@@ -123,7 +139,7 @@ class SpeechClient(private val client: OkHttpClient = defaultClient()) {
             )
         }.toString()
         val request = buildRequest(url, apiKey) { post(payload.toRequestBody(JSON_MEDIA)) }
-        val (code, responseBody) = execute(request)
+        val (code, responseBody) = executeTracked(request, "声音分析（音频理解）", url, model, payload)
         if (code !in 200..299) throw httpException(code, responseBody)
         val root = parseObject(responseBody)
         val content = extractChatContent(root)
@@ -174,6 +190,41 @@ class SpeechClient(private val client: OkHttpClient = defaultClient()) {
                 .build()
         } catch (e: IllegalArgumentException) {
             throw GatewayException(GatewayErrorKind.REQUEST, "声音分析 API URL 格式不正确")
+        }
+    }
+
+    private suspend fun executeTracked(
+        request: Request,
+        stage: String,
+        url: String,
+        model: String,
+        requestSummary: String
+    ): Pair<Int, String> {
+        val startedAt = System.currentTimeMillis()
+        return try {
+            val pair = execute(request)
+            traceStore?.record(
+                stage = stage,
+                method = "POST",
+                url = url,
+                model = model,
+                requestBody = requestSummary,
+                responseStatus = pair.first,
+                responseBody = pair.second,
+                durationMs = System.currentTimeMillis() - startedAt
+            )
+            pair
+        } catch (e: GatewayException) {
+            traceStore?.record(
+                stage = stage,
+                method = "POST",
+                url = url,
+                model = model,
+                requestBody = requestSummary,
+                durationMs = System.currentTimeMillis() - startedAt,
+                error = e.message ?: e.kind.name
+            )
+            throw e
         }
     }
 

@@ -13,6 +13,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.aitouchingworld.app.ui.capabilities.CapabilitiesScreen
 import com.aitouchingworld.app.ui.capture.CaptureScreen
+import com.aitouchingworld.app.ui.debug.DebugScreen
 import com.aitouchingworld.app.ui.home.HomeScreen
 import com.aitouchingworld.app.ui.memory.MemoryScreen
 import com.aitouchingworld.app.ui.model.ModelConfigScreen
@@ -68,7 +69,16 @@ fun AppNavHost(viewModel: AppViewModel) {
                 viewModel = viewModel,
                 state = state,
                 onBack = { navController.popBackStack() },
-                onSaved = { navController.popBackStack() }
+                onSaved = { navController.popBackStack() },
+                onOpenDebug = { navController.navigate("debug") }
+            )
+        }
+
+        composable("debug") {
+            DebugScreen(
+                viewModel = viewModel,
+                state = state,
+                onBack = { navController.popBackStack() }
             )
         }
 
@@ -76,7 +86,8 @@ fun AppNavHost(viewModel: AppViewModel) {
             SensorsScreen(
                 state = state,
                 onBack = { navController.popBackStack() },
-                onRefresh = { viewModel.refreshSensors() }
+                onRefresh = { viewModel.refreshSensors() },
+                onExplain = { force -> viewModel.explainUnknownSensors(force) }
             )
         }
 
@@ -120,6 +131,7 @@ fun AppNavHost(viewModel: AppViewModel) {
                     viewModel.setConfigNotice(null)
                     navController.navigate("model")
                 },
+                onOpenDebug = { navController.navigate("debug") },
                 onTouchAgain = {
                     viewModel.discardSession()
                     navController.navigate("capture") {

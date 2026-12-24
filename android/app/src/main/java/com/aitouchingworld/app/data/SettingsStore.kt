@@ -18,8 +18,30 @@ data class SettingsFile(
     val captureSeconds: Int = 6,
     val models: List<String> = emptyList(),
     val audioApiUrl: String = "",
-    val audioModel: String = ""
-)
+    val audioModel: String = "",
+    val debugMode: Boolean = true,
+    val customSystemPrompt: String = ""
+) {
+    /** Applies saved model settings while preserving debug mode, custom prompt and cached models. */
+    fun saved(
+        apiUrl: String,
+        model: String,
+        sendAudio: Boolean,
+        captureSeconds: Int,
+        audioApiUrl: String,
+        audioModel: String
+    ): SettingsFile = copy(
+        apiUrl = apiUrl,
+        model = model,
+        sendAudio = sendAudio,
+        captureSeconds = captureSeconds,
+        audioApiUrl = audioApiUrl,
+        audioModel = audioModel,
+        models = models,
+        debugMode = debugMode,
+        customSystemPrompt = customSystemPrompt
+    )
+}
 
 data class ModelSettings(
     val apiUrl: String = "",
@@ -30,7 +52,9 @@ data class ModelSettings(
     val hasKey: Boolean = false,
     val audioApiUrl: String = "",
     val audioModel: String = "",
-    val hasAudioKey: Boolean = false
+    val hasAudioKey: Boolean = false,
+    val debugMode: Boolean = true,
+    val customSystemPrompt: String = ""
 ) {
     val configured: Boolean
         get() = apiUrl.isNotBlank() && model.isNotBlank() && hasKey
@@ -68,7 +92,9 @@ class SettingsStore(context: Context, private val secure: SecureBox) {
             hasKey = !apiKey().isNullOrBlank(),
             audioApiUrl = file.audioApiUrl,
             audioModel = file.audioModel,
-            hasAudioKey = !audioApiKey().isNullOrBlank()
+            hasAudioKey = !audioApiKey().isNullOrBlank(),
+            debugMode = file.debugMode,
+            customSystemPrompt = file.customSystemPrompt
         )
     }
 
@@ -101,16 +127,24 @@ class SettingsStore(context: Context, private val secure: SecureBox) {
         }
         val current = readFile()
         writeFile(
-            SettingsFile(
+            current.saved(
                 apiUrl = UrlPolicy.normalizeBase(apiUrl),
                 model = model.trim(),
                 sendAudio = sendAudio,
                 captureSeconds = captureSeconds.coerceIn(MIN_CAPTURE_SECONDS, MAX_CAPTURE_SECONDS),
-                models = current.models,
                 audioApiUrl = if (audioApiUrl.isBlank()) "" else UrlPolicy.normalizeBase(audioApiUrl),
                 audioModel = if (audioApiUrl.isBlank()) "" else audioModel.trim()
             )
         )
+    }
+
+    fun setDebugMode(enabled: Boolean) {
+        writeFile(readFile().copy(debugMode = enabled))
+    }
+
+    /** Stores "" to fall back to the built-in system prompt. */
+    fun saveCustomPrompt(text: String) {
+        writeFile(readFile().copy(customSystemPrompt = text.trim()))
     }
 
     fun saveApiKey(apiKey: String) {

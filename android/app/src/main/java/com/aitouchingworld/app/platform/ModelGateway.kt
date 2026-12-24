@@ -64,7 +64,8 @@ data class AnalyzeHttpResult(
 )
 
 class ModelGateway(
-    private val client: OkHttpClient = defaultClient()
+    private val client: OkHttpClient = defaultClient(),
+    private val traceStore: DebugTraceStore? = null
 ) {
     private data class HttpResult(
         val code: Int,
@@ -84,7 +85,7 @@ class ModelGateway(
             throw GatewayException(GatewayErrorKind.NOT_CONFIGURED, "请先填写 API URL 与 API Key")
         }
         val modelsUrl = EndpointUrlResolver.resolve(apiUrl).modelsUrl
-        val result = execute(buildGet(modelsUrl, apiKey))
+        val result = executeTracked("GET", modelsUrl, apiKey, null, "拉取模型列表", null)
         if (result.code !in 200..299) {
             throw httpException(result)
         }
@@ -128,7 +129,7 @@ class ModelGateway(
                     )
                     put("max_tokens", 1)
                 }.toString()
-                val probe = execute(buildPost(urls.chatUrl, apiKey, probeBody))
+                val probe = executeTracked("POST", urls.chatUrl, apiKey, probeBody, "连接测试（对话探测）", settings.model)
                 if (probe.code in 200..299) {
                     ConnectionTestResult(true, "对话探测成功：模型 ${settings.model} 可用", emptyList())
                 } else {
@@ -173,7 +174,8 @@ class ModelGateway(
             audioWavBase64 = audioWavBase64,
             state = state,
             onStage = onStage,
-            extraMessages = emptyList()
+            extraMessages = emptyList(),
+            stageName = "主模型分析"
         )
         if (accept(completion.content)) {
             return AnalyzeHttpResult(completion.content, completion.usedAudio, state.audioFallbackUsed, state.stages.toList())
@@ -182,7 +184,8 @@ class ModelGateway(
         onStage("模型输出格式不理想，正在请它重新整理为 JSON…")
         state.stages += "format_retry"
         val corrective = "上一次输出无法按要求解析为 JSON。请只输出一个符合系统要求的 JSON 对象，" +
-            "包含 scene 与恰好三个 options，ref 必须来自能力目录，不要 Markdown 代码块或额外文字。"
+            "包含 scene；有合适能力时给出最多 3 个 options（ref 必须来自能力目录），" +
+            "没有合适能力时 options 返回空数组 [] 并用 answer 给出中文描述或科普；不要 Markdown 代码块或额外文字。"
         if (state.audioFallbackUsed) {
             userText = userText + AUDIO_FALLBACK_NOTE
         }
@@ -200,9 +203,53 @@ class ModelGateway(
             audioWavBase64 = audioWavBase64,
             state = state,
             onStage = onStage,
-            extraMessages = extra
+            extraMessages = extra,
+            stageName = "格式纠正重试"
         )
         return AnalyzeHttpResult(completion.content, completion.usedAudio, state.audioFallbackUsed, state.stages.toList())
+    }
+
+    /**
+     * Plain text completion without media, used for auxiliary tasks such as explaining sensors.
+     * Supports the same minimal-parameter fallback as [analyze] and records debug traces.
+     */
+    suspend fun completeText(
+        settings: ModelSettings,
+        apiKey: String,
+        systemPrompt: String,
+        userText: String,
+        stage: String,
+        maxTokens: Int = 900
+    ): String {
+        if (settings.apiUrl.isBlank() || settings.model.isBlank() || apiKey.isBlank()) {
+            throw GatewayException(GatewayErrorKind.NOT_CONFIGURED, "模型尚未配置完整，请先填写 API URL、API Key 与模型名")
+        }
+        val chatUrl = EndpointUrlResolver.resolve(settings.apiUrl).chatUrl
+        var minimal = false
+        while (true) {
+            val body = buildJsonObject {
+                put("model", settings.model)
+                put(
+                    "messages",
+                    buildJsonArray {
+                        add(jsonMessage("system", JsonPrimitive(systemPrompt)))
+                        add(jsonMessage("user", JsonPrimitive(userText)))
+                    }
+                )
+                if (!minimal) {
+                    put("temperature", 0.2)
+                    put("max_tokens", maxTokens)
+                }
+            }.toString()
+            val label = if (minimal) "$stage（最小请求重试）" else stage
+            val result = executeTracked("POST", chatUrl, apiKey, body, label, settings.model)
+            if (result.code in 200..299) return parseCompletion(result.body)
+            if (result.code == 400 && !minimal && looksLikeParamIssue(result.body)) {
+                minimal = true
+                continue
+            }
+            throw httpException(result)
+        }
     }
 
     private data class Completion(
@@ -220,10 +267,12 @@ class ModelGateway(
         audioWavBase64: String?,
         state: RetryState,
         onStage: (String) -> Unit,
-        extraMessages: List<JsonObject>
+        extraMessages: List<JsonObject>,
+        stageName: String
     ): Completion {
         var text = userText
         var minimal = false
+        var currentStage = stageName
         while (true) {
             val userContent = buildUserContent(
                 text = text,
@@ -243,7 +292,7 @@ class ModelGateway(
                     put("max_tokens", 2000)
                 }
             }.toString()
-            val result = execute(buildPost(chatUrl, apiKey, body))
+            val result = executeTracked("POST", chatUrl, apiKey, body, currentStage, model)
 
             if (result.code in 200..299) {
                 return Completion(parseCompletion(result.body), state.audioActive)
@@ -255,6 +304,7 @@ class ModelGateway(
                 state.stages += "audio_fallback"
                 onStage("端点不接受音频，正在改用画面与传感器重试…")
                 text = text + AUDIO_FALLBACK_NOTE
+                currentStage = "$stageName（去掉音频重试）"
                 continue
             }
 
@@ -263,6 +313,7 @@ class ModelGateway(
                 state.stages += "param_fallback"
                 onStage("模型不接受部分请求参数，正在用最小请求体重试…")
                 minimal = true
+                currentStage = "$stageName（最小请求重试）"
                 continue
             }
 
@@ -347,7 +398,13 @@ class ModelGateway(
             else -> ""
         }
         if (content.isBlank()) {
-            throw GatewayException(GatewayErrorKind.FORMAT, "模型返回了空内容")
+            val finish = ((choices[0] as? JsonObject)?.get("finish_reason") as? JsonPrimitive)?.contentOrNull
+            val suffix = if (!finish.isNullOrBlank()) "（finish_reason=$finish）" else ""
+            throw GatewayException(
+                GatewayErrorKind.FORMAT,
+                "模型返回了空内容$suffix",
+                detail = body.trim().take(240)
+            )
         }
         return content
     }
@@ -401,6 +458,43 @@ class ModelGateway(
                 .build()
         } catch (e: IllegalArgumentException) {
             throw GatewayException(GatewayErrorKind.REQUEST, "API URL 格式不正确")
+        }
+    }
+
+    private suspend fun executeTracked(
+        method: String,
+        url: String,
+        apiKey: String,
+        body: String?,
+        stage: String,
+        model: String?
+    ): HttpResult {
+        val startedAt = System.currentTimeMillis()
+        return try {
+            val request = if (method == "GET") buildGet(url, apiKey) else buildPost(url, apiKey, body.orEmpty())
+            val result = execute(request)
+            traceStore?.record(
+                stage = stage,
+                method = method,
+                url = url,
+                model = model,
+                requestBody = body.orEmpty(),
+                responseStatus = result.code,
+                responseBody = result.body,
+                durationMs = System.currentTimeMillis() - startedAt
+            )
+            result
+        } catch (e: GatewayException) {
+            traceStore?.record(
+                stage = stage,
+                method = method,
+                url = url,
+                model = model,
+                requestBody = body.orEmpty(),
+                durationMs = System.currentTimeMillis() - startedAt,
+                error = e.message ?: e.kind.name
+            )
+            throw e
         }
     }
 

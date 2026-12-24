@@ -62,6 +62,7 @@ fun ResultScreen(
     onRetry: () -> Unit,
     onSelect: (Int) -> Unit,
     onOpenModel: () -> Unit,
+    onOpenDebug: () -> Unit,
     onTouchAgain: () -> Unit,
     onHome: () -> Unit
 ) {
@@ -108,6 +109,7 @@ fun ResultScreen(
                     state = state,
                     onRetry = onRetry,
                     onOpenModel = onOpenModel,
+                    onOpenDebug = onOpenDebug,
                     onHome = onHome
                 )
                 is AnalysisUiState.Success -> SuccessBody(
@@ -196,6 +198,7 @@ private fun FailedBody(
     state: AnalysisUiState.Failed,
     onRetry: () -> Unit,
     onOpenModel: () -> Unit,
+    onOpenDebug: () -> Unit,
     onHome: () -> Unit
 ) {
     Column(
@@ -245,6 +248,11 @@ private fun FailedBody(
             onClick = onRetry
         )
         SecondaryButton(
+            text = "查看调试日志（请求/响应报文）",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenDebug
+        )
+        SecondaryButton(
             text = "返回首页",
             modifier = Modifier.fillMaxWidth(),
             onClick = onHome
@@ -261,6 +269,9 @@ private fun SuccessBody(
     onHome: () -> Unit
 ) {
     val scene = state.scene
+    val answer = state.answer
+    val hasModelOptions = state.options.any { !it.isFallback }
+    val allRealOptions = state.options.isNotEmpty() && state.options.none { it.isFallback }
     val allDone = state.executedSuccessIndex != null
     val executing = state.executingIndex != null
     LazyColumn(
@@ -316,9 +327,44 @@ private fun SuccessBody(
             }
         }
 
+        if (answer != null) {
+            item {
+                GlassCard(borderColor = HumanGold.copy(alpha = 0.42f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "观察与科普",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HumanGold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Pill(
+                            text = if (hasModelOptions) "AI 补充观察" else "无合适工具时的回答",
+                            color = HumanGold
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = answer.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Ivory
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = answer.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Ivory.copy(alpha = 0.9f)
+                    )
+                }
+            }
+        }
+
         item {
             Text(
-                text = "三个选项 · 点选之后才会执行，未点选不会调用任何能力",
+                text = when {
+                    allRealOptions -> "三个选项 · 点选之后才会执行，未点选不会调用任何能力"
+                    hasModelOptions -> "可执行选项 · 点选之后才会执行，其余为本地兜底"
+                    else -> "没有匹配到合适的工具 · 点选只会把这一刻记入本地记忆"
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = Muted,
                 modifier = Modifier.padding(top = 2.dp)

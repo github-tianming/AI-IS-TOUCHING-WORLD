@@ -159,4 +159,50 @@ class AnalysisParserTest {
         assertEquals(3, ranked.size)
         assertTrue(ranked.all { it.isFallback })
     }
+
+    @Test
+    fun parsesAnswerObjectWhenNoToolsMatch() {
+        val raw = """
+            {"scene":{"title":"一朵花","summary":"镜头对着一朵花"},
+             "answer":{"title":"这是一朵花","content":"花是植物的繁殖器官，用颜色和气味吸引昆虫传粉。"},
+             "options":[]}
+        """.trimIndent()
+        val parsed = AnalysisParser.parse(raw, emptySet())
+        assertEquals(0, parsed.options.size)
+        assertEquals("这是一朵花", parsed.answer?.title)
+        assertTrue(parsed.answer!!.content.contains("传粉"))
+    }
+
+    @Test
+    fun parsesPlainStringAnswerAndDefaultsTitle() {
+        val raw = """
+            {"scene":{"title":"电脑","summary":"桌面上有一台电脑"},
+             "answer":"这是一台笔记本电脑，用来办公和上网。","options":[]}
+        """.trimIndent()
+        val parsed = AnalysisParser.parse(raw, allowed)
+        assertEquals("观察与科普", parsed.answer?.title)
+        assertEquals("这是一台笔记本电脑，用来办公和上网。", parsed.answer?.content)
+    }
+
+    @Test
+    fun blankAnswerBecomesNullWhileOptionsStillParse() {
+        val raw = """
+            {"scene":{"title":"地铁","summary":"闸机前"},
+             "answer":{"title":"x","content":"   "},
+             "options":[{"ref":"app:alipay_metro","title":"乘车码"}]}
+        """.trimIndent()
+        val parsed = AnalysisParser.parse(raw, allowed)
+        assertNull(parsed.answer)
+        assertEquals(1, parsed.options.size)
+    }
+
+    @Test
+    fun truncatesLongAnswerTitleAndContent() {
+        val longTitle = "标".repeat(60)
+        val longContent = "文".repeat(900)
+        val raw = """{"scene":{"title":"场景","summary":"摘要"},"answer":{"title":"$longTitle","content":"$longContent"},"options":[]}"""
+        val parsed = AnalysisParser.parse(raw, emptySet())
+        assertEquals(AnalysisParser.MAX_ANSWER_TITLE_CHARS, parsed.answer!!.title.length)
+        assertEquals(AnalysisParser.MAX_ANSWER_CHARS, parsed.answer!!.content.length)
+    }
 }

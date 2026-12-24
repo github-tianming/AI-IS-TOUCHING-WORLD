@@ -5,10 +5,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 class AnalysisParseException(message: String) : Exception(message)
 
 object AnalysisParser {
+    const val MAX_ANSWER_CHARS = 600
+    const val MAX_ANSWER_TITLE_CHARS = 32
+    const val DEFAULT_ANSWER_TITLE = "观察与科普"
+
     fun parse(raw: String, allowedRefs: Set<String>): ParsedAnalysis {
         val jsonText = extractJsonObject(raw)
             ?: throw AnalysisParseException("模型返回中找不到 JSON 对象")
@@ -55,7 +60,27 @@ object AnalysisParser {
                 )
             )
         }
-        return ParsedAnalysis(scene = scene, options = selected, droppedCount = dropped)
+        val answer = parseAnswer(rawAnalysis.answer)
+        return ParsedAnalysis(scene = scene, options = selected, droppedCount = dropped, answer = answer)
+    }
+
+    /** Accepts both {"title":"...","content":"..."} and a plain string; blank content yields null. */
+    private fun parseAnswer(element: JsonElement?): AnswerInsight? {
+        if (element == null || element is JsonNull) return null
+        val obj = element as? JsonObject
+        val title: String
+        val content: String
+        if (obj != null) {
+            title = (obj["title"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            content = (obj["content"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        } else {
+            title = ""
+            content = (element as? JsonPrimitive)?.contentOrNull.orEmpty()
+        }
+        val cleanContent = content.trim().take(MAX_ANSWER_CHARS)
+        if (cleanContent.isEmpty()) return null
+        val cleanTitle = title.trim().take(MAX_ANSWER_TITLE_CHARS).ifEmpty { DEFAULT_ANSWER_TITLE }
+        return AnswerInsight(title = cleanTitle, content = cleanContent)
     }
 
     private fun parseConfidence(element: JsonElement?): Double? {

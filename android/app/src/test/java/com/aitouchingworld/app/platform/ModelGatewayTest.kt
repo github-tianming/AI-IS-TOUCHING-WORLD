@@ -403,4 +403,121 @@ class ModelGatewayTest {
         val result = gateway.analyze(settings(sendAudio = false), "sk-ok", prompt(), listOf("RlJBTUUx"), null)
         assertEquals("""{"scene":{"title":"x"}}""", result.content)
     }
+
+    @Test
+    fun analyzeRecordsRedactedRequestAndResponseTrace() = runBlocking {
+        val store = DebugTraceStore(enabledProvider = { true })
+        val traced = ModelGateway(OkHttpClient(), store)
+        server.enqueue(okCompletion("""{"ok":true}"""))
+        val frame = "A".repeat(120)
+        val audio = "B".repeat(120)
+        traced.analyze(
+            settings = settings(sendAudio = true),
+            apiKey = "sk-secret-trace",
+            prompt = prompt(),
+            framesBase64 = listOf(frame),
+            audioWavBase64 = audio,
+            accept = { true }
+        )
+        val trace = store.traces.value.single()
+        assertEquals("主模型分析", trace.stage)
+        assertEquals("POST", trace.method)
+        assertEquals(200, trace.responseStatus)
+        assertEquals("mock-vl", trace.model)
+        assertTrue(trace.url.endsWith("/v1/chat/completions"))
+        assertTrue(trace.requestBody.contains("system rules"))
+        assertTrue(trace.requestBody.contains("<base64 已省略 120 字符>"))
+        assertFalse(trace.requestBody.contains(frame))
+        assertFalse(trace.requestBody.contains(audio))
+        assertFalse(trace.requestBody.contains("sk-secret-trace"))
+        assertTrue(trace.responseBody!!.contains("choices"))
+        assertTrue(trace.responseBody!!.contains("ok"))
+    }
+
+    @Test
+    fun audioFallbackRetryRecordsBothAttemptsWithDistinctStages() = runBlocking {
+        val store = DebugTraceStore(enabledProvider = { true })
+        val traced = ModelGateway(OkHttpClient(), store)
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody("""{"error":{"message":"input_audio is not supported by this model"}}""")
+        )
+        server.enqueue(okCompletion("""{"ok":true}"""))
+        val result = traced.analyze(
+            settings = settings(sendAudio = true),
+            apiKey = "sk-test",
+            prompt = prompt(),
+            framesBase64 = listOf("RlJBTUUx"),
+            audioWavBase64 = "UklGRg==",
+            accept = { true }
+        )
+        assertFalse(result.usedAudio)
+        assertTrue(result.audioRejected)
+        val traces = store.traces.value
+        assertEquals(2, traces.size)
+        assertEquals("主模型分析（去掉音频重试）", traces[0].stage)
+        assertEquals(200, traces[0].responseStatus)
+        assertEquals("主模型分析", traces[1].stage)
+        assertEquals(400, traces[1].responseStatus)
+        assertTrue(traces[1].responseBody!!.contains("input_audio is not supported"))
+    }
+
+    @Test
+    fun emptyCompletionErrorIncludesFinishReasonAndTrace() = runBlocking {
+        val store = DebugTraceStore(enabledProvider = { true })
+        val traced = ModelGateway(OkHttpClient(), store)
+        val body = buildJsonObject {
+            put("id", "x")
+            putJsonArray("choices") {
+                addJsonObject {
+                    put("index", 0)
+                    putJsonObject("message") {
+                        put("role", "assistant")
+                        put("content", "")
+                    }
+                    put("finish_reason", "length")
+                }
+            }
+        }.toString()
+        server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body))
+        val error = runCatching {
+            traced.analyze(settings(sendAudio = false), "sk-ok", prompt(), listOf("RlJBTUUx"), null)
+        }.exceptionOrNull() as GatewayException
+        assertEquals(GatewayErrorKind.FORMAT, error.kind)
+        assertTrue(error.message!!.contains("finish_reason=length"))
+        assertTrue(error.detail!!.contains("choices"))
+        val trace = store.traces.value.single()
+        assertEquals(200, trace.responseStatus)
+        assertTrue(trace.responseBody!!.contains("finish_reason"))
+        assertTrue(trace.responseBody!!.contains("length"))
+    }
+
+    @Test
+    fun completeTextSendsTextOnlyAndRecordsTrace() = runBlocking {
+        val store = DebugTraceStore(enabledProvider = { true })
+        val traced = ModelGateway(OkHttpClient(), store)
+        server.enqueue(okCompletion("""{"items":[]}"""))
+        val content = traced.completeText(
+            settings = settings(),
+            apiKey = "sk-test",
+            systemPrompt = "传感器科普系统提示",
+            userText = "传感器元数据",
+            stage = "传感器解释"
+        )
+        assertEquals("""{"items":[]}""", content)
+        val request = server.takeRequest()
+        assertEquals("/v1/chat/completions", request.path)
+        val body = parseBody(request)
+        val messages = body["messages"]!!.jsonArray
+        assertEquals(2, messages.size)
+        assertEquals("system", messages[0].jsonObject["role"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("传感器科普系统提示", messages[0].jsonObject["content"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("user", messages[1].jsonObject["role"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("传感器元数据", messages[1].jsonObject["content"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(900, body["max_tokens"]?.jsonPrimitive?.contentOrNull?.toInt())
+        val trace = store.traces.value.single()
+        assertEquals("传感器解释", trace.stage)
+        assertEquals(200, trace.responseStatus)
+        assertTrue(trace.requestBody.contains("传感器科普系统提示"))
+    }
 }
