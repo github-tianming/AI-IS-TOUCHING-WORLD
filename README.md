@@ -15,23 +15,25 @@
 1. **配置多模态模型**：填写 OpenAI 兼容 API URL、API Key（掩码显示、Android Keystore AES-256-GCM 加密存储）与模型名；支持拉取模型列表、测试连接、开关“发送语音”、调整录制时长 3–8 秒（默认 6 秒）。还可选配**独立的声音分析模型**（独立 API URL、可选独立 Key、模型名）：采集后先把 6 秒 WAV 交给它分析，再把文字结果（ASR 转写或音频理解描述）随 4 张关键帧与传感器一起发给主模型。模型配置页底部另有“调试模式与提示词”入口：调试模式默认开启（仅在内存中记录最近 30 条请求/响应报文），并可编辑主模型系统提示词（留空保存或与默认一致时恢复内置默认）。
 2. **检测全部传感器**：枚举手机全部传感器并展示类型、厂商、版本、功耗、量程、分辨率、最小延迟，标注受限传感器；采集时聚合 min/max/avg/last/count。传感器卡片同时显示内置中文词典的中文名与作用说明（覆盖 API 35 标准 `android.sensor.*` 类型）；词典未收录的厂商自定义传感器可点击“让 AI 解释未知传感器”——只把传感器元数据（类型、厂商、量程、功耗等，不含位置/画面/语音/记忆）发给主模型，返回的中文名与作用缓存到 `files/sensor_notes.json`。
 3. **发现 AI 助手与 MCP**：扫描已安装应用的 AI 助手、MCP 声明（meta-data 端点与 `mcp://` 声明探测），管理 HTTP MCP 服务器（Streamable HTTP，JSON/SSE，`tools/list` 游标分页，`tools/call` 仅在用户点选后发出），并按已安装应用动态生成内置 Android 能力目录。
-4. **长按“AI 键”触碰世界**：首页水幕涟漪 AI 键（600 ms 长按），或 Quick Settings 磁贴 / 桌面快捷方式直达采集。录制带声音的短视频，同时采样传感器、定位、时间、电量、网络；多模态模型分析场景并给出三个可选项（不足时用 `local:record_only`“只记下这一刻”兜底），点选后执行 MCP 或 Android 深链。没有真正合适的工具（或能力目录为空）时，模型可返回可选 `answer`（中文描述或科普，如“这是一台笔记本电脑”“这是一朵花”）：结果页在场景卡片下方显示“观察与科普”卡片，三张选项卡片保持本地兜底“只记下这一刻”，选项区标题提示“没有匹配到合适的工具”。
+4. **长按“AI 键”触碰世界**：首页水幕涟漪 AI 键（600 ms 触发触感与靠近动效、约 0.8 秒进入采集，位于屏幕中下部适合单手握持拇指点击的区域；按住时鲸鱼娘从绿色 0/1 数字瀑布里逐渐靠近，中心显示“正在触碰”），或 Quick Settings 磁贴 / 桌面快捷方式直达采集。录制带声音的短视频，同时采样传感器、定位、时间、电量、网络；多模态模型分析场景并给出三个可选项（不足时用 `local:record_only`“只记下这一刻”兜底），点选后执行 MCP 或 Android 深链。没有真正合适的工具（或能力目录为空）时，模型可返回可选 `answer`（中文描述或科普，如“这是一台笔记本电脑”“这是一朵花”）：结果页在场景卡片下方显示“观察与科普”卡片，三张选项卡片保持本地兜底“只记下这一刻”，选项区标题提示“没有匹配到合适的工具”。
 5. **本地记忆**：记录每次展示、选择与执行结果；根据历史生成 ≤1200 字的本地画像放进提示词，并按 `(selected+1)/(offered+2)×2−1` 做轻量重排与“你曾选择 N 次”标注；可在记忆页倒序查看并二次确认清空。
 6. **无服务端、全本地**：没有账号、没有自建服务端、没有同步；网络请求只发往你配置的模型端点与你启用的 MCP 服务器；原始音视频只存在于缓存目录并在离开结果页/启动清理时删除，长期记忆仅保存文字摘要与结构化元数据，不含原始媒体与经纬度坐标。
 7. **调试模式与自定义提示词**：模型配置页底部“调试模式与提示词”进入调试页：默认开启调试模式（仅在内存中记录最近 30 条模型/声音分析请求与响应报文，图片与音频 base64 替换为占位，不记录 `Authorization` 与 API Key，不落盘，可一键清空）；可编辑主模型系统提示词并保存自定义或恢复默认，修改只影响后续主模型场景分析与科普兜底（用户消息中的数据区块与输出 JSON 结构要求照常附加）。失败结果页也提供“查看调试日志（请求/响应报文）”入口，空响应会同时报告 `finish_reason` 与响应摘要。
+8. **首页视觉与可隐藏“四步就绪”抽屉**：首页左侧是实时绘制的绿色 `0`/`1` 数字瀑布，叠加 Q 版二次元 DeepSeek 民间二创鲸鱼娘透明立绘（蓝发呆毛、白色女仆发箍、鲸鳍耳饰、深蓝女仆装与带小蓝鲸图案的白围裙、鲸尾，底边渐隐融入瀑布）；右侧是暖金人手伸向中央水幕。四步就绪（模型/感官/能力/记忆）收进可隐藏抽屉：模型未配置或相机/麦克风权限未就绪时自动展开，配置好（模型已配置且相机与麦克风已授权）后自动收起为一条“配置已就绪 · 四步就绪”状态横条，仍可点击手动展开（展开时自动滚动到卡片），就绪状态变化后恢复自动开合。
 
 ## 交付物与目录
 
 | 路径 | 说明 |
 | --- | --- |
-| `artifacts/ai-is-touching-world-debug.apk` | 已构建的 Debug APK（约 22.69 MB） |
+| `artifacts/ai-is-touching-world-debug.apk` | 已构建的 Debug APK（约 22.83 MB） |
 | `artifacts/promo_poster.png` / `artifacts/icon_512.png` | 正式宣传海报（1440×2550）与 512 图标 |
 | `android/` | 完整 Android 工程（Kotlin 2.1.0、AGP 8.7.3、Compose Material 3、CameraX、OkHttp、kotlinx.serialization，Gradle Wrapper 8.11.1） |
 | `scripts/build-android.ps1` | 一键定位工具链、写 `local.properties`、跑单测、构建并复制 APK |
 | `scripts/mock-model-server.mjs` / `scripts/mock-mcp-server.mjs` | 零依赖的 OpenAI 兼容模型 Mock 与 Streamable HTTP MCP Mock |
 | `scripts/verify-mocks.mjs` | 启动两个 Mock 并做 HTTP 往返自检（42 项断言） |
-| `scripts/compose_branding.py` | 用 Pillow 完成海报中文排版、图标裁切与多密度输出 |
+| `scripts/compose_branding.py` | 用 Pillow 完成海报中文排版、图标裁切与多密度输出，并合成首页分层美术（背景 + 鲸鱼娘透明立绘） |
 | `design/icon_source.png` / `design/promo_poster_raw.png` | 图像生成工具产出的无文字源图 |
+| `design/whale_girl_raw.jpg` / `design/whale_girl_cutout.png` / `design/home_backdrop_raw.jpg` | 首页分层美术源图：DeepSeek 二创鲸鱼娘生成原图、去背景透明图与右侧人手水幕背景（请求参数见 `design/home-art-request.json`） |
 | `docs/architecture.md` | 架构、数据流、记忆公式、MCP 发现边界、测试策略与已知限制 |
 | `openspec/changes/add-ai-senses-android-app/` | 本次变更的 proposal / design / tasks 与六份规格增量 |
 
@@ -69,8 +71,8 @@ cd android
 - 文件：`artifacts/ai-is-touching-world-debug.apk`
 - 包名 / 版本：`com.aitouchingworld.app`，`versionName 1.0.0`（`versionCode 1`）
 - SDK：`minSdk 26`，`targetSdk 35`，`compileSdk 35`
-- 大小：`23,792,661` 字节（约 `22.69 MB`）
-- SHA-256：`A3BD75856CB80B002A043A29A166CB9102DD26D687E18ED97C1F65FDA1AC416B`
+- 大小：`23,939,525` 字节（约 `22.83 MB`）
+- SHA-256：`E311836F2A98CB15FC63CA04F3F6A5B8092453687D18651029EFEAAB8250302E`
 - 签名：Debug 证书，APK Signature Scheme v2（`apksigner verify` 通过）
 - 权限：`INTERNET`、`ACCESS_NETWORK_STATE`、`CAMERA`、`RECORD_AUDIO`、`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`QUERY_ALL_PACKAGES`、`BODY_SENSORS`（可选传感器）
 - 启动 Activity：`com.aitouchingworld.app.MainActivity`
@@ -162,9 +164,10 @@ node scripts\verify-mocks.mjs
 
 ## 视觉与品牌资产
 
-- 概念取自《创造亚当》：左侧是深蓝 01 数据流中的 AI（鲸鱼娘意象），右侧是暖金色的人类手指，中间隔着带涟漪的透明水幕；应用图标为无文字正方形构图，48dp 下仍可辨识。
-- 图像生成工具只产出**无文字**源图（`design/icon_source.png`、`design/promo_poster_raw.png`），中文排版全部由 `scripts/compose_branding.py`（Pillow）完成：主标题“AI 正在触碰世界”、英文小标 `AI IS TOUCHING THE WORLD`、副标“以手机为感官，让 AI 触碰真实世界”、三条特性短句与 CTA“长按水幕 AI 键 · 让 AI 触碰世界”。
-- 应用内：`res/drawable-nodpi/promo_poster.png` 作为首页背景，各密度 `mipmap-*/ic_launcher.png`、`ic_launcher_round.png`、`ic_launcher_foreground.png` 与 `mipmap-anydpi-v26/*.xml` 自适应图标。
+- 概念取自《创造亚当》：左侧是数据流中的 AI（鲸鱼娘），右侧是暖金色的人类手掌，中间隔着带涟漪的透明水幕；应用图标与宣传海报为无文字源图 + Pillow 中文排版，48dp 下图标仍可辨识。
+- **首页主视觉（2026-12-27 改版）**：左侧是 Compose Canvas 实时绘制的绿色 `0`/`1` 数字瀑布（34 列随机速度与拖尾、头字符高亮、向右渐隐），叠加 DeepSeek 民间二创“鲸鱼娘”透明立绘（Q 版二次元画风：蓝色长发带呆毛、白色女仆发箍、鲸鳍耳饰配蓝蝴蝶结、深蓝女仆装与带小蓝鲸图案的白围裙、蓝宝石领结、大鲸鱼尾巴，底边 16% 渐隐融入数字瀑布）；右侧是 `res/drawable-nodpi/home_backdrop.jpg`（暖金人手伸向中央水幕、左侧深色留白）。静止时鲸鱼娘偏暗偏小并缓慢浮动；按住触碰键时放大变亮并靠向水幕与人手。
+- 图像生成工具只产出**无文字**源图：`design/icon_source.png`、`design/promo_poster_raw.png`（图标与海报），以及 `design/whale_girl_raw.jpg`、`design/home_backdrop_raw.jpg`（首页分层美术，鲸鱼娘经去背景得到 `design/whale_girl_cutout.png`；参考图取自网络 DeepSeek 二创形象整理后不随仓库提交）。中文排版与裁切由 `scripts/compose_branding.py`（Pillow）完成：海报主标题“AI 正在触碰世界”、英文小标 `AI IS TOUCHING THE WORLD`、副标“以手机为感官，让 AI 触碰真实世界”、三条特性短句与 CTA“长按水幕 AI 键 · 让 AI 触碰世界”；`compose_home_art()` 输出 `res/drawable-nodpi/home_backdrop.jpg`（1080×1912）与 `res/drawable-nodpi/whale_girl.webp`（748×1036）。
+- 应用内：`res/drawable-nodpi/home_backdrop.jpg`、`res/drawable-nodpi/whale_girl.webp` 供首页分层绘制；`res/drawable-nodpi/promo_poster.png` 作为海报资源保留（首页已不再绘制）；各密度 `mipmap-*/ic_launcher.png`、`ic_launcher_round.png`、`ic_launcher_foreground.png` 与 `mipmap-anydpi-v26/*.xml` 自适应图标。
 - 重新生成品牌图（需要 Pillow 与 `C:\Windows\Fonts` 中的字体）：
 
   ```powershell
@@ -179,7 +182,7 @@ node scripts\verify-mocks.mjs
 | 定向记忆测试 `--tests "*Memory*" --tests "*OptionRanker*"` | 通过 |
 | `scripts/verify-mocks.mjs` | **42/42 断言通过**（模型列表、Bearer 401、能力目录三选项、音频/参数拒绝、格式纠正、`/v1/speech_to_text` 鉴权与转写、`/v1/audio/transcriptions` 别名、音频理解 `input_audio` 分支、`analysis=asr_transcript` 主聊天日志、空内容 `?empty=1` 返回 `finish_reason=length`、空能力目录与 `?answer=1` 科普兜底、传感器元数据解释返回 items 与日志、MCP 握手、404 过期、分页 2+1、tools/call、`isError`、未知工具、SSE） |
 | `scripts/build-android.ps1` | 退出码 0，产出 `artifacts/ai-is-touching-world-debug.apk` |
-| `aapt2 dump badging` / `aapt2 dump resources` | 包名、版本、minSdk/targetSdk、权限、启动 Activity、`drawable/promo_poster`、各密度图标与自适应图标 XML 均存在 |
+| `aapt2 dump badging` / `aapt2 dump resources` | 包名、版本、minSdk/targetSdk、权限、启动 Activity、`drawable/home_backdrop`、`drawable/whale_girl`、`drawable/promo_poster`、各密度图标与自适应图标 XML 均存在 |
 | `apksigner verify` | v2 签名校验通过（Android Debug 证书） |
 | Manifest 检查 | `QuickCaptureTileService`、`android.app.shortcuts` 元数据存在 |
 | 真机端到端验证（一加 11 / Android 16 / API 36） | **通过**，详见下节与 `docs/screenshots/` |
@@ -226,6 +229,18 @@ node scripts\verify-mocks.mjs
 | 失败页调试入口（空内容） | 以 `MOCK_EMPTY=1` 重启 Mock 后长按采集：Mock 日志 `empty content -> 200 (finish_reason=length)`；失败页显示“模型返回了空内容（finish_reason=length）”与响应技术摘要，并提供“查看调试日志（请求/响应报文）”按钮 | `docs/screenshots/41_failure_page.png` |
 | 失败记录可查 | 从失败页点“查看调试日志”进入调试页（最近报文 7 条），展开最新主模型分析记录：请求尾部 4 帧图片均显示 base64 占位，“响应报文”显示 `{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}],"usage":{…全 0}}` | `docs/screenshots/42_failure_trace.png` |
 
+### 真机补测：首页改版（2026-12-27）
+
+设备同上（一加 11，`8b8f27a9`，Android 16 / API 36，1440×3216）。安装新构建的 Debug APK（`adb install -r` 直接 `Success`，沿用设备上已有配置：主模型 `DeepSeek-Flash`、模型 URL `https://api.minimax.cn/v1`、声音分析 `asr-1.0`、36 个传感器、29 条本地记忆）。本轮仅验证首页界面与长按交互，未调用真实模型端点。
+
+| 步骤 | 真机实际结果 | 证据 |
+| --- | --- | --- |
+| 已配置首页 | 左侧显示持续流动的绿色 `0`/`1` 数字瀑布，DeepSeek 民间二创鲸鱼娘透明立绘叠加其上（蓝发呆毛、白色女仆发箍、鲸鳍耳饰、深蓝女仆装与带小蓝鲸图案的白围裙、鲸尾，裙摆底部渐隐融入瀑布）；右侧暖金人手与水幕清晰可见；顶部“AI 正在触碰世界”与“无服务端 · 数据只在本机”不被遮挡；触碰键下移到屏幕中下部（约 60% 屏高处） | `docs/screenshots/43_home_whale_drawer_collapsed.png` |
+| 四步就绪自动收起 | 已配置且相机/麦克风已授权时，抽屉收起为底部状态横条：绿色圆点 + “配置已就绪 · 四步就绪” + “展开 ⌄” | `docs/screenshots/43_home_whale_drawer_collapsed.png` |
+| 按住靠近动效 | 在触碰键上 `input swipe` 长按约 650 ms 时截屏：鲸鱼娘明显放大、变亮并靠向水幕与人类手掌，中心小字变“正在触碰”，说明文字变金色“触碰中 · 鲸鱼娘正从数字瀑布里游向你…”，外圈出现金色进度环；长按结束后进入录制页（“录制中 已录 2.4s / 6s”） | `docs/screenshots/44_home_touching_approach.png`、`44b_home_after_longpress.png` |
+| 手动展开抽屉 | 点击“展开 ⌄”后横条变“四步就绪 · READINESS / 收起 ⌃”，页面自动滚动显示四张就绪卡片（模型 `已就绪 · DeepSeek-Flash` / 感官 `检测到 36 个传感器` / 能力 `0 个 MCP 工具 · 6 个 AI 助手` / 记忆 `29 条本地记忆`）与脚注 | `docs/screenshots/45_home_drawer_manual_expand.png` |
+| 未配置自动展开 | 用 `run-as` 临时把 `shared_prefs/aitw_settings.xml` 中的 `apiUrl` 置空并重启应用：抽屉自动处于展开态（金色圆点 + “四步就绪 · READINESS / 收起 ⌃”，下方露出卡片顶部），长按提示变“模型尚未配置：长按会先带你完成配置”；验证后已写回原 XML 并重启，`run-as` 确认 `apiUrl=https://api.minimax.cn/v1` 已恢复 | `docs/screenshots/46_home_unconfigured_drawer_auto_expanded.png` |
+
 ### 真机未覆盖项
 
 以下分支未在真机上逐项执行，仅由 JVM 单测 / Mock 自检 / 代码审查覆盖：
@@ -235,6 +250,7 @@ node scripts\verify-mocks.mjs
 - MCP 自动发现候选的“添加并连接”流程（真机上未发现带 MCP 声明的第三方应用，声明数为 0；手动添加路径已验证）；
 - `?sse=1` SSE 响应的真机路径（该开关由 `verify-mocks.mjs` 与 `McpHttpClientTest` 覆盖）、内置 Android 应用/支付宝乘车码深链的点击执行（本次点选的是 MCP 选项）、录制 3–8 秒中的非默认时长与“1 秒后提前完成”；
 - 强制停止并重启应用后的持久化回读与 MCP 重连。
+- 首页改版的动态细节：绿色 0/1 数字瀑布的连续帧流动（截图仅为静态帧，由 `withFrameNanos` 时钟驱动）、按住中途松手后鲸鱼娘退回原位的回退动画、就绪状态由“已就绪”变为“未就绪”时抽屉从收起自动重新展开的逆转（只实测了初始未配置时自动展开，逆转由 `LaunchedEffect(readinessComplete)` 保证）、抽屉展开态在 1.3 倍系统字体下的显示效果。
 - 真实第三方模型端点在调试模式/自定义提示词/传感器解释/科普兜底上的表现（本轮全部使用本机 Mock：科普兜底由 `MOCK_ANSWER_FALLBACK=1` 触发、空内容失败由 `MOCK_EMPTY=1` 模拟；真实大模型生成的传感器释义与科普内容质量未评估）；调试模式关闭后不记录、30 条上限淘汰由 JVM 单测（`DebugTraceStoreTest`）覆盖，未在真机压测超过 30 条时的滚动表现；自定义提示词只验证了 ASCII 短标记能进入请求，未验证复杂多行中文提示词在真机输入法下的完整编辑交互；能力目录为空时不再直接失败并走 answer 兜底的成功路径（已移除拦截，由 `ScenePromptBuilderTest.emptyCatalogAsksForAnswerInsteadOfOptions` 与 `verify-mocks.mjs` 覆盖）未在真机清空能力目录实测（真机兜底验证时目录内有 11 个内置能力，通过 `MOCK_ANSWER_FALLBACK=1` 让模型返回 `answer` + 空 `options`）。
 
 ## 已知取舍
@@ -248,6 +264,8 @@ node scripts\verify-mocks.mjs
 - 自定义系统提示词只替换主模型场景分析的系统提示词；数据区块、输出 JSON 结构要求与音频感官说明仍由应用追加，传感器解释与声音分析提示词不受影响；留空保存或与默认一致时恢复内置默认。
 - 零合法选项时仍展示三张“只记下这一刻”本地兜底卡（保持原有“始终三个可选项”的规格），`answer` 以单独的“观察与科普”卡片展示。
 - AI 传感器解释只针对内置词典未收录的传感器，且只发送元数据；结果按传感器 key 缓存在 `files/sensor_notes.json`，可点击按钮重新请求。
+- 首页鲸鱼娘静止时并非完全不可见，而是偏暗（alpha 0.70）偏小（scale 0.70）地悬浮在数字瀑布里，按住时才放大变亮靠向水幕与人手——兼顾“从背景中逐渐靠近”的动效需求与首屏品牌可辨识；如希望静止时完全隐藏，可调整 `HomeScreen.kt` 中 `approachAlpha`/`approachScale` 的起始值。
+- 首页主视觉为“静态背景 `home_backdrop.jpg` + 实时 Canvas 数字雨 + 透明立绘 `whale_girl.webp`”，不依赖视频资源；“四步就绪抽屉”的就绪判定只取模型已配置且相机/麦克风已授权（不含能力扫描与记忆），避免冷启动后状态闪烁；`promo_poster.png` 仍作为海报资源随 APK 打包，但首页不再绘制。
 
 ## OpenSpec
 

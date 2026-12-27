@@ -1,5 +1,8 @@
 package com.aitouchingworld.app.ui.home
 
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -8,21 +11,30 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -34,15 +46,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,10 +68,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -64,13 +86,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Canvas
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.aitouchingworld.app.R
 import com.aitouchingworld.app.ui.AppUiState
-import com.aitouchingworld.app.ui.theme.DataCyan
 import com.aitouchingworld.app.ui.theme.DataBlue
+import com.aitouchingworld.app.ui.theme.DataCyan
 import com.aitouchingworld.app.ui.theme.GlassCardBorder
 import com.aitouchingworld.app.ui.theme.HumanGold
 import com.aitouchingworld.app.ui.theme.Ink
@@ -79,6 +101,15 @@ import com.aitouchingworld.app.ui.theme.Ivory
 import com.aitouchingworld.app.ui.theme.Muted
 import com.aitouchingworld.app.ui.theme.SuccessGreen
 import kotlinx.coroutines.delay
+
+private data class RainColumn(
+    val xFrac: Float,
+    val speed: Float,
+    val offset: Float,
+    val trail: Int,
+    val seed: Int,
+    val alpha: Float
+)
 
 @Composable
 fun HomeScreen(
@@ -100,33 +131,129 @@ fun HomeScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // "Ready" means the model is configured and camera + microphone are granted:
+    // then the four-step setup checklist collapses into a slim drawer handle.
+    val readinessComplete = state.settings.configured && state.permissions.canCapture
+    var userToggled by rememberSaveable { mutableStateOf(false) }
+    var userExpanded by rememberSaveable { mutableStateOf(false) }
+    val drawerExpanded = if (userToggled) userExpanded else !readinessComplete
+    LaunchedEffect(readinessComplete) { userToggled = false }
+
+    // The drawer sits near the bottom of the page, so when the user opens it by hand
+    // scroll it into view. The automatic initial state (unconfigured -> open) does not scroll.
+    val scrollState = rememberScrollState()
+    var drawerWasExpanded by remember { mutableStateOf(drawerExpanded) }
+    LaunchedEffect(drawerExpanded) {
+        if (drawerExpanded && !drawerWasExpanded) {
+            delay(180)
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+        drawerWasExpanded = drawerExpanded
+    }
+
+    var pressing by remember { mutableStateOf(false) }
+    val approach by animateFloatAsState(
+        targetValue = if (pressing) 1f else 0f,
+        animationSpec = tween(durationMillis = if (pressing) 820 else 460, easing = FastOutSlowInEasing),
+        label = "whale-approach"
+    )
+    val bobTx = rememberInfiniteTransition(label = "whale-bob")
+    val bob by bobTx.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "whale-bob-phase"
+    )
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+        val bobPx = with(LocalDensity.current) { 5.dp.toPx() }
+        val girlWidth = maxWidth * 0.58f
+        val approachScale = 0.70f + 0.36f * approach
+        val approachAlpha = 0.70f + 0.30f * approach
+        val approachRotation = -7f + 8.5f * approach
+        val touchTopGap = (maxHeight * 0.34f).coerceIn(140.dp, 340.dp)
+
+        // 1) Right-side warm human hand + central water curtain backdrop.
         Image(
-            painter = painterResource(R.drawable.promo_poster),
+            painter = painterResource(R.drawable.home_backdrop),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter,
             modifier = Modifier.fillMaxSize()
         )
+
+        // 2) Green tint on the whale-girl (left) side.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0.0f to Color(0xFF053D22).copy(alpha = 0.62f),
+                        0.42f to Color(0xFF042818).copy(alpha = 0.34f),
+                        0.70f to Color.Transparent
+                    )
+                )
+        )
+
+        // 3) Animated waterfall of green 0/1 digits on the whale-girl side.
+        BinaryRain(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth(0.72f)
+                .fillMaxHeight()
+        )
+
+        // 4) The DeepSeek fan whale girl: far & dim inside the data waterfall at rest,
+        //    then she emerges and approaches with curiosity while the touch key is held.
+        Image(
+            painter = painterResource(R.drawable.whale_girl),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = maxWidth * -0.04f, y = maxHeight * 0.14f)
+                .width(girlWidth)
+                .graphicsLayer {
+                    alpha = approachAlpha
+                    scaleX = approachScale
+                    scaleY = approachScale
+                    translationX = widthPx * 0.16f * approach
+                    translationY = heightPx * 0.10f * approach + bob * bobPx
+                    rotationZ = approachRotation
+                    transformOrigin = TransformOrigin(0.5f, 0.55f)
+                }
+        )
+
+        // 5) Top and bottom scrims for copy legibility.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to Ink.copy(alpha = 0.42f),
-                            0.34f to Ink.copy(alpha = 0.78f),
-                            0.62f to Ink.copy(alpha = 0.93f),
-                            1.0f to Ink
+                            0.0f to Ink.copy(alpha = 0.78f),
+                            0.16f to Ink.copy(alpha = 0.36f),
+                            0.30f to Color.Transparent,
+                            0.52f to Color.Transparent,
+                            0.68f to Ink.copy(alpha = 0.60f),
+                            0.82f to Ink.copy(alpha = 0.92f),
+                            1.0f to Ink.copy(alpha = 0.98f)
                         )
                     )
                 )
         )
+
+        // 6) Foreground: header on top, thumb-reachable touch key, collapsible readiness drawer.
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -146,10 +273,12 @@ fun HomeScreen(
                 SurfacePill(text = "无服务端 · 数据只在本机", color = DataCyan)
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(touchTopGap))
 
             WaterRippleKey(
                 configured = state.settings.configured,
+                pressed = pressing,
+                onPressedChange = { pressing = it },
                 onLongPress = {
                     hint = null
                     onLongPress()
@@ -173,82 +302,87 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
 
-            Text(
-                text = "四步就绪 · READINESS",
-                style = MaterialTheme.typography.labelMedium,
-                color = Muted,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-
-            ReadinessCard(
-                index = "01",
-                title = "模型",
-                status = if (state.settings.configured) "已就绪 · ${state.settings.model}" else "未配置",
-                detail = if (state.settings.configured) {
-                    buildString {
-                        append(state.settings.apiUrl)
-                        if (state.settings.audioConfigured) {
-                            append("\n声音分析 · ${state.settings.audioModel} · ${state.settings.audioApiUrl}")
-                        }
-                    }
-                } else {
-                    "填写 API URL、API Key 与模型名（仅本机加密保存）"
+            ReadinessDrawer(
+                state = state,
+                ready = readinessComplete,
+                expanded = drawerExpanded,
+                onToggle = {
+                    userToggled = true
+                    userExpanded = !drawerExpanded
                 },
-                accent = if (state.settings.configured) SuccessGreen else HumanGold,
-                onClick = onOpenModel
-            )
-            Spacer(Modifier.height(10.dp))
-            ReadinessCard(
-                index = "02",
-                title = "感官",
-                status = if (state.sensors.isEmpty()) "未检测到硬件传感器" else "检测到 ${state.sensors.size} 个传感器",
-                detail = state.permissions.captureLabel + " · " + state.permissions.locationLabel,
-                accent = DataCyan,
-                onClick = onOpenSensors
-            )
-            Spacer(Modifier.height(10.dp))
-            ReadinessCard(
-                index = "03",
-                title = "能力",
-                status = when {
-                    state.scanning && state.scanResult == null -> "正在扫描已安装应用…"
-                    else -> "${state.connectedToolCount} 个 MCP 工具 · ${state.aiAssistantCount} 个 AI 助手"
-                },
-                detail = buildString {
-                    val builtIns = state.scanResult?.builtInEntries?.size ?: 0
-                    append("内置 Android 入口 $builtIns 个")
-                    append(" · 服务器 ${state.servers.size} 个")
-                    state.scanError?.let { append(" · 扫描异常：$it") }
-                },
-                accent = DataBlue,
-                onClick = onOpenCapabilities
-            )
-            Spacer(Modifier.height(10.dp))
-            ReadinessCard(
-                index = "04",
-                title = "记忆",
-                status = "${state.memoryCount} 条本地记忆",
-                detail = if (state.memoryCount == 0) {
-                    "还没有选择记录；每次触碰都会让偏好更贴近你"
-                } else {
-                    "仅保存文字摘要、场景标签与执行结果，不含音视频与坐标"
-                },
-                accent = HumanGold,
-                onClick = onOpenMemory
+                onOpenModel = onOpenModel,
+                onOpenSensors = onOpenSensors,
+                onOpenCapabilities = onOpenCapabilities,
+                onOpenMemory = onOpenMemory
             )
 
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "长按水幕 AI 键 → 录 6 秒带声音的短片 → 全量传感器同步采样 → 多模态模型判断场景 → 只在你点选后执行",
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 6.dp)
-            )
             Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun BinaryRain(modifier: Modifier = Modifier) {
+    val clock = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            clock.floatValue += ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+            last = now
+        }
+    }
+    val columns = remember {
+        val random = java.util.Random(20261227L)
+        List(34) { index ->
+            RainColumn(
+                xFrac = (index + 0.5f + (random.nextFloat() - 0.5f) * 0.4f) / 34f,
+                speed = 0.10f + random.nextFloat() * 0.26f,
+                offset = random.nextFloat(),
+                trail = 7 + random.nextInt(11),
+                seed = random.nextInt(100000),
+                alpha = 0.5f + random.nextFloat() * 0.5f
+            )
+        }
+    }
+    val fontSizePx = with(LocalDensity.current) { 12.sp.toPx() }
+    val paint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.MONOSPACE
+            textAlign = Paint.Align.CENTER
+        }
+    }
+    val headColor = Color(0xFFD9FFE8)
+    val bodyColor = Color(0xFF38F58F)
+
+    Canvas(modifier = modifier) {
+        val t = clock.floatValue
+        paint.textSize = fontSizePx
+        val native = drawContext.canvas.nativeCanvas
+        val width = size.width
+        val height = size.height
+        val step = fontSizePx * 1.14f
+        val rows = (height / step).toInt() + 2
+        val tick = (t * 1.8f).toInt()
+        for (column in columns) {
+            val x = column.xFrac * width
+            val edgeFade = ((1f - column.xFrac) / 0.34f).coerceIn(0f, 1f)
+            val cycle = rows + column.trail
+            val head = (column.offset * cycle + t * column.speed * rows) % cycle
+            for (k in 0 until column.trail) {
+                val rowF = head - k
+                if (rowF < 0f) continue
+                val row = rowF.toInt()
+                if (row >= rows) continue
+                val fall = 1f - k.toFloat() / column.trail
+                val alpha = (if (k == 0) 1f else fall * fall * 0.9f) * column.alpha * edgeFade
+                val bit = (row * 31 + column.seed * 7 + tick * 13 + (row shr 1) * tick) and 1
+                val glyph = if (bit == 0) "0" else "1"
+                paint.color = (if (k == 0) headColor else bodyColor).copy(alpha = alpha.coerceIn(0f, 1f)).toArgb()
+                native.drawText(glyph, x, (row + 1) * step, paint)
+            }
         }
     }
 }
@@ -262,6 +396,140 @@ private fun SurfacePill(text: String, color: Color) {
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
+    }
+}
+
+@Composable
+private fun ReadinessDrawer(
+    state: AppUiState,
+    ready: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenModel: () -> Unit,
+    onOpenSensors: () -> Unit,
+    onOpenCapabilities: () -> Unit,
+    onOpenMemory: () -> Unit
+) {
+    val handleShape = RoundedCornerShape(16.dp)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(handleShape)
+                .background(Ink2.copy(alpha = 0.78f))
+                .border(1.dp, GlassCardBorder, handleShape)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .semantics {
+                    contentDescription = if (expanded) "收起四步就绪配置" else "展开四步就绪配置"
+                },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (ready) SuccessGreen else HumanGold)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = when {
+                    expanded -> "四步就绪 · READINESS"
+                    ready -> "配置已就绪 · 四步就绪"
+                    else -> "四步就绪 · 待配置"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (ready) SuccessGreen else HumanGold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (expanded) "收起" else "展开",
+                style = MaterialTheme.typography.labelSmall,
+                color = Muted
+            )
+            Spacer(Modifier.width(2.dp))
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = Muted,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(240)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(140))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ReadinessCard(
+                    index = "01",
+                    title = "模型",
+                    status = if (state.settings.configured) "已就绪 · ${state.settings.model}" else "未配置",
+                    detail = if (state.settings.configured) {
+                        buildString {
+                            append(state.settings.apiUrl)
+                            if (state.settings.audioConfigured) {
+                                append("\n声音分析 · ${state.settings.audioModel} · ${state.settings.audioApiUrl}")
+                            }
+                        }
+                    } else {
+                        "填写 API URL、API Key 与模型名（仅本机加密保存）"
+                    },
+                    accent = if (state.settings.configured) SuccessGreen else HumanGold,
+                    onClick = onOpenModel
+                )
+                ReadinessCard(
+                    index = "02",
+                    title = "感官",
+                    status = if (state.sensors.isEmpty()) "未检测到硬件传感器" else "检测到 ${state.sensors.size} 个传感器",
+                    detail = state.permissions.captureLabel + " · " + state.permissions.locationLabel,
+                    accent = DataCyan,
+                    onClick = onOpenSensors
+                )
+                ReadinessCard(
+                    index = "03",
+                    title = "能力",
+                    status = when {
+                        state.scanning && state.scanResult == null -> "正在扫描已安装应用…"
+                        else -> "${state.connectedToolCount} 个 MCP 工具 · ${state.aiAssistantCount} 个 AI 助手"
+                    },
+                    detail = buildString {
+                        val builtIns = state.scanResult?.builtInEntries?.size ?: 0
+                        append("内置 Android 入口 $builtIns 个")
+                        append(" · 服务器 ${state.servers.size} 个")
+                        state.scanError?.let { append(" · 扫描异常：$it") }
+                    },
+                    accent = DataBlue,
+                    onClick = onOpenCapabilities
+                )
+                ReadinessCard(
+                    index = "04",
+                    title = "记忆",
+                    status = "${state.memoryCount} 条本地记忆",
+                    detail = if (state.memoryCount == 0) {
+                        "还没有选择记录；每次触碰都会让偏好更贴近你"
+                    } else {
+                        "仅保存文字摘要、场景标签与执行结果，不含音视频与坐标"
+                    },
+                    accent = HumanGold,
+                    onClick = onOpenMemory
+                )
+                Text(
+                    text = "长按水幕 AI 键 → 录 6 秒带声音的短片 → 全量传感器同步采样 → 多模态模型判断场景 → 只在你点选后执行",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+            }
+        }
     }
 }
 
@@ -335,13 +603,15 @@ private fun ReadinessCard(
 @Composable
 private fun WaterRippleKey(
     configured: Boolean,
+    pressed: Boolean,
+    onPressedChange: (Boolean) -> Unit,
     onLongPress: () -> Unit,
     onShortPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    var pressed by remember { mutableStateOf(false) }
     var fired by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
     val progress by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
         animationSpec = tween(durationMillis = if (pressed) 600 else 200, easing = LinearEasing),
@@ -373,8 +643,15 @@ private fun WaterRippleKey(
             if (pressed) {
                 fired = true
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onLongPress()
+                armed = true
             }
+        }
+    }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(220)
+            armed = false
+            onLongPress()
         }
     }
 
@@ -394,13 +671,13 @@ private fun WaterRippleKey(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
                         fired = false
-                        pressed = true
+                        onPressedChange(true)
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id }
                             if (change == null || !change.pressed) break
                         }
-                        pressed = false
+                        onPressedChange(false)
                         if (!fired) {
                             onShortPress()
                         }
@@ -463,7 +740,7 @@ private fun WaterRippleKey(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "01",
+                    text = if (pressed) "正在触碰" else "01",
                     style = MaterialTheme.typography.labelSmall,
                     color = DataCyan.copy(alpha = 0.85f)
                 )
@@ -474,24 +751,33 @@ private fun WaterRippleKey(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "长按 · 让 AI 触碰世界",
-            style = MaterialTheme.typography.titleMedium,
-            color = Ivory,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = if (configured) {
-                "按住 0.6 秒，水幕会记录下你的画面、声音与全部感官"
-            } else {
-                "模型尚未配置：长按会先带你完成配置"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = Muted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
+        Spacer(Modifier.height(10.dp))
+        // Dark translucent plate keeps the caption readable when the page scrolls
+        // or the whale girl / golden hand pass behind it.
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(Ink.copy(alpha = 0.62f))
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "长按 · 让 AI 触碰世界",
+                style = MaterialTheme.typography.titleMedium,
+                color = Ivory,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = when {
+                    pressed && configured -> "触碰中 · 鲸鱼娘正从数字瀑布里游向你…"
+                    configured -> "按住 0.6 秒，水幕会记录下你的画面、声音与全部感官"
+                    else -> "模型尚未配置：长按会先带你完成配置"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (pressed) HumanGold else Muted,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
