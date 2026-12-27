@@ -68,9 +68,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -85,8 +83,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.max
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.aitouchingworld.app.R
@@ -151,32 +153,26 @@ fun HomeScreen(
         }
     }
 
+    // 0 = nothing but the data waterfall, 1 = the whale girl's fingertip touches the curtain.
     var pressing by remember { mutableStateOf(false) }
     val approach by animateFloatAsState(
         targetValue = if (pressing) 1f else 0f,
-        animationSpec = tween(durationMillis = if (pressing) 820 else 460, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (pressing) 950 else 480, easing = FastOutSlowInEasing),
         label = "whale-approach"
-    )
-    val bobTx = rememberInfiniteTransition(label = "whale-bob")
-    val bob by bobTx.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "whale-bob-phase"
     )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
-        val bobPx = with(LocalDensity.current) { 5.dp.toPx() }
-        val girlWidth = maxWidth * 0.58f
-        val approachScale = 0.70f + 0.36f * approach
-        val approachAlpha = 0.70f + 0.30f * approach
-        val approachRotation = -7f + 8.5f * approach
         val touchTopGap = (maxHeight * 0.34f).coerceIn(140.dp, 340.dp)
+        val whaleImage = ImageBitmap.imageResource(R.drawable.whale_girl)
+        // Where her fingertip meets the water curtain: a point of the backdrop image
+        // (1080x1912, drawn with ContentScale.Crop + TopCenter) mapped to the screen.
+        val backdropScale = max(widthPx / 1080f, heightPx / 1912f)
+        val contactPoint = Offset(
+            x = (widthPx - 1080f * backdropScale) / 2f + 655f * backdropScale,
+            y = 600f * backdropScale
+        )
 
         // 1) Right-side warm human hand + central water curtain backdrop.
         Image(
@@ -187,14 +183,15 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2) Green tint on the whale-girl (left) side.
+        // 2) Deep-blue scrim on the whale-girl (left) side: keeps the scene blue and
+        //    gives the 0/1 waterfall a dark surface to read against. No green cast.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0.0f to Color(0xFF053D22).copy(alpha = 0.62f),
-                        0.42f to Color(0xFF042818).copy(alpha = 0.34f),
+                        0.0f to Color(0xFF04122B).copy(alpha = 0.55f),
+                        0.42f to Color(0xFF04122B).copy(alpha = 0.28f),
                         0.70f to Color.Transparent
                     )
                 )
@@ -208,28 +205,26 @@ fun HomeScreen(
                 .fillMaxHeight()
         )
 
-        // 4) The DeepSeek fan whale girl: far & dim inside the data waterfall at rest,
-        //    then she emerges and approaches with curiosity while the touch key is held.
-        Image(
-            painter = painterResource(R.drawable.whale_girl),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = maxWidth * -0.04f, y = maxHeight * 0.14f)
-                .width(girlWidth)
-                .graphicsLayer {
-                    alpha = approachAlpha
-                    scaleX = approachScale
-                    scaleY = approachScale
-                    translationX = widthPx * 0.16f * approach
-                    translationY = heightPx * 0.10f * approach + bob * bobPx
-                    rotationZ = approachRotation
-                    transformOrigin = TransformOrigin(0.5f, 0.55f)
-                }
+        // 4) The whale girl: absent at rest (nothing but digits); while the touch key is
+        //    held she gathers out of the 0/1 stream, swims over undulating and touches
+        //    the water curtain with her fingertip.
+        WhaleGirlApproach(
+            approach = approach,
+            image = whaleImage,
+            contact = contactPoint,
+            modifier = Modifier.fillMaxSize()
         )
 
-        // 5) Top and bottom scrims for copy legibility.
+        // 5) Curtain reaction where her fingertip lands: light band, flare and ripples.
+        //    No digit layer is drawn in front of her: the green 0/1 stream stays behind
+        //    the character, so no green lands on her.
+        CurtainContact(
+            approach = approach,
+            contact = contactPoint,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 6) Top and bottom scrims for copy legibility.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -248,7 +243,7 @@ fun HomeScreen(
                 )
         )
 
-        // 6) Foreground: header on top, thumb-reachable touch key, collapsible readiness drawer.
+        // 8) Foreground: header on top, thumb-reachable touch key, collapsible readiness drawer.
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -284,7 +279,7 @@ fun HomeScreen(
                     onLongPress()
                 },
                 onShortPress = {
-                    hint = "短按不会启动相机。长按 0.6 秒，才开始触碰世界。"
+                    hint = "短按不会启动相机。按住约 1 秒，鲸鱼娘才会游出来触碰世界。"
                 }
             )
 
@@ -324,7 +319,14 @@ fun HomeScreen(
 }
 
 @Composable
-private fun BinaryRain(modifier: Modifier = Modifier) {
+private fun BinaryRain(
+    modifier: Modifier = Modifier,
+    columnCount: Int = 34,
+    fontSize: TextUnit = 12.sp,
+    speedScale: Float = 1f,
+    alphaScale: Float = 1f,
+    seed: Long = 20261227L
+) {
     val clock = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }
@@ -334,11 +336,11 @@ private fun BinaryRain(modifier: Modifier = Modifier) {
             last = now
         }
     }
-    val columns = remember {
-        val random = java.util.Random(20261227L)
-        List(34) { index ->
+    val columns = remember(columnCount, seed) {
+        val random = java.util.Random(seed)
+        List(columnCount) { index ->
             RainColumn(
-                xFrac = (index + 0.5f + (random.nextFloat() - 0.5f) * 0.4f) / 34f,
+                xFrac = (index + 0.5f + (random.nextFloat() - 0.5f) * 0.4f) / columnCount.toFloat(),
                 speed = 0.10f + random.nextFloat() * 0.26f,
                 offset = random.nextFloat(),
                 trail = 7 + random.nextInt(11),
@@ -347,7 +349,7 @@ private fun BinaryRain(modifier: Modifier = Modifier) {
             )
         }
     }
-    val fontSizePx = with(LocalDensity.current) { 12.sp.toPx() }
+    val fontSizePx = with(LocalDensity.current) { fontSize.toPx() }
     val paint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
@@ -370,14 +372,14 @@ private fun BinaryRain(modifier: Modifier = Modifier) {
             val x = column.xFrac * width
             val edgeFade = ((1f - column.xFrac) / 0.34f).coerceIn(0f, 1f)
             val cycle = rows + column.trail
-            val head = (column.offset * cycle + t * column.speed * rows) % cycle
+            val head = (column.offset * cycle + t * column.speed * speedScale * rows) % cycle
             for (k in 0 until column.trail) {
                 val rowF = head - k
                 if (rowF < 0f) continue
                 val row = rowF.toInt()
                 if (row >= rows) continue
                 val fall = 1f - k.toFloat() / column.trail
-                val alpha = (if (k == 0) 1f else fall * fall * 0.9f) * column.alpha * edgeFade
+                val alpha = (if (k == 0) 1f else fall * fall * 0.9f) * column.alpha * edgeFade * alphaScale
                 val bit = (row * 31 + column.seed * 7 + tick * 13 + (row shr 1) * tick) and 1
                 val glyph = if (bit == 0) "0" else "1"
                 paint.color = (if (k == 0) headColor else bodyColor).copy(alpha = alpha.coerceIn(0f, 1f)).toArgb()
@@ -647,9 +649,11 @@ private fun WaterRippleKey(
             }
         }
     }
+    // Give the whale girl time to gather, swim over and touch the curtain before
+    // the screen switches to capture (600 ms trigger + 560 ms of approach).
     LaunchedEffect(armed) {
         if (armed) {
-            delay(220)
+            delay(560)
             armed = false
             onLongPress()
         }
@@ -771,7 +775,7 @@ private fun WaterRippleKey(
             Text(
                 text = when {
                     pressed && configured -> "触碰中 · 鲸鱼娘正从数字瀑布里游向你…"
-                    configured -> "按住 0.6 秒，水幕会记录下你的画面、声音与全部感官"
+                    configured -> "按住约 1 秒，鲸鱼娘会从数字瀑布里游出来，触碰水幕这一侧的你"
                     else -> "模型尚未配置：长按会先带你完成配置"
                 },
                 style = MaterialTheme.typography.bodySmall,
