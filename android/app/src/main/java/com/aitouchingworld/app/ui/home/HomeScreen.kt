@@ -139,16 +139,16 @@ fun HomeScreen(
     val drawerExpanded = if (userToggled) userExpanded else !readinessComplete
     LaunchedEffect(readinessComplete) { userToggled = false }
 
-    // The drawer sits near the bottom of the page, so when the user opens it by hand
-    // scroll it into view. The automatic initial state (unconfigured -> open) does not scroll.
+    // The drawer sits near the bottom of the page; whenever it is expanded (either
+    // automatically because setup is incomplete, or because the user opened it by hand)
+    // scroll the four readiness cards into view. When setup is complete it stays
+    // collapsed and this effect does nothing.
     val scrollState = rememberScrollState()
-    var drawerWasExpanded by remember { mutableStateOf(drawerExpanded) }
     LaunchedEffect(drawerExpanded) {
-        if (drawerExpanded && !drawerWasExpanded) {
-            delay(180)
+        if (drawerExpanded) {
+            delay(220)
             scrollState.animateScrollTo(scrollState.maxValue)
         }
-        drawerWasExpanded = drawerExpanded
     }
 
     var pressing by remember { mutableStateOf(false) }

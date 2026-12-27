@@ -19,7 +19,7 @@
 5. **本地记忆**：记录每次展示、选择与执行结果；根据历史生成 ≤1200 字的本地画像放进提示词，并按 `(selected+1)/(offered+2)×2−1` 做轻量重排与“你曾选择 N 次”标注；可在记忆页倒序查看并二次确认清空。
 6. **无服务端、全本地**：没有账号、没有自建服务端、没有同步；网络请求只发往你配置的模型端点与你启用的 MCP 服务器；原始音视频只存在于缓存目录并在离开结果页/启动清理时删除，长期记忆仅保存文字摘要与结构化元数据，不含原始媒体与经纬度坐标。
 7. **调试模式与自定义提示词**：模型配置页底部“调试模式与提示词”进入调试页：默认开启调试模式（仅在内存中记录最近 30 条模型/声音分析请求与响应报文，图片与音频 base64 替换为占位，不记录 `Authorization` 与 API Key，不落盘，可一键清空）；可编辑主模型系统提示词并保存自定义或恢复默认，修改只影响后续主模型场景分析与科普兜底（用户消息中的数据区块与输出 JSON 结构要求照常附加）。失败结果页也提供“查看调试日志（请求/响应报文）”入口，空响应会同时报告 `finish_reason` 与响应摘要。
-8. **首页视觉与可隐藏“四步就绪”抽屉**：首页左侧是实时绘制的绿色 `0`/`1` 数字瀑布，叠加 Q 版二次元 DeepSeek 民间二创鲸鱼娘透明立绘（蓝发呆毛、白色女仆发箍、鲸鳍耳饰、深蓝女仆装与带小蓝鲸图案的白围裙、鲸尾，底边渐隐融入瀑布）；右侧是暖金人手伸向中央水幕。四步就绪（模型/感官/能力/记忆）收进可隐藏抽屉：模型未配置或相机/麦克风权限未就绪时自动展开，配置好（模型已配置且相机与麦克风已授权）后自动收起为一条“配置已就绪 · 四步就绪”状态横条，仍可点击手动展开（展开时自动滚动到卡片），就绪状态变化后恢复自动开合。
+8. **首页视觉与可隐藏“四步就绪”抽屉**：首页左侧是实时绘制的绿色 `0`/`1` 数字瀑布，叠加 Q 版二次元 DeepSeek 民间二创鲸鱼娘透明立绘（蓝发呆毛、白色女仆发箍、鲸鳍耳饰、深蓝女仆装与带小蓝鲸图案的白围裙、鲸尾，底边渐隐融入瀑布）；右侧是暖金人手伸向中央水幕。四步就绪（模型/感官/能力/记忆）收进可隐藏抽屉：模型未配置或相机/麦克风权限未就绪时自动展开并自动滚动显示四张卡片，配置好（模型已配置且相机与麦克风已授权）后自动收起为一条“配置已就绪 · 四步就绪”状态横条，仍可点击手动展开（展开时自动滚动到卡片），就绪状态变化后恢复自动开合。
 
 ## 交付物与目录
 
@@ -71,8 +71,8 @@ cd android
 - 文件：`artifacts/ai-is-touching-world-debug.apk`
 - 包名 / 版本：`com.aitouchingworld.app`，`versionName 1.0.0`（`versionCode 1`）
 - SDK：`minSdk 26`，`targetSdk 35`，`compileSdk 35`
-- 大小：`23,939,525` 字节（约 `22.83 MB`）
-- SHA-256：`E311836F2A98CB15FC63CA04F3F6A5B8092453687D18651029EFEAAB8250302E`
+- 大小：`23,939,058` 字节（约 `22.83 MB`）
+- SHA-256：`BF1529A35ED0EC75B4FF9173E9C352235BAA677BDE234D27F0B454CF4D450102`
 - 签名：Debug 证书，APK Signature Scheme v2（`apksigner verify` 通过）
 - 权限：`INTERNET`、`ACCESS_NETWORK_STATE`、`CAMERA`、`RECORD_AUDIO`、`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`QUERY_ALL_PACKAGES`、`BODY_SENSORS`（可选传感器）
 - 启动 Activity：`com.aitouchingworld.app.MainActivity`
@@ -239,7 +239,7 @@ node scripts\verify-mocks.mjs
 | 四步就绪自动收起 | 已配置且相机/麦克风已授权时，抽屉收起为底部状态横条：绿色圆点 + “配置已就绪 · 四步就绪” + “展开 ⌄” | `docs/screenshots/43_home_whale_drawer_collapsed.png` |
 | 按住靠近动效 | 在触碰键上 `input swipe` 长按约 650 ms 时截屏：鲸鱼娘明显放大、变亮并靠向水幕与人类手掌，中心小字变“正在触碰”，说明文字变金色“触碰中 · 鲸鱼娘正从数字瀑布里游向你…”，外圈出现金色进度环；长按结束后进入录制页（“录制中 已录 2.4s / 6s”） | `docs/screenshots/44_home_touching_approach.png`、`44b_home_after_longpress.png` |
 | 手动展开抽屉 | 点击“展开 ⌄”后横条变“四步就绪 · READINESS / 收起 ⌃”，页面自动滚动显示四张就绪卡片（模型 `已就绪 · DeepSeek-Flash` / 感官 `检测到 36 个传感器` / 能力 `0 个 MCP 工具 · 6 个 AI 助手` / 记忆 `29 条本地记忆`）与脚注 | `docs/screenshots/45_home_drawer_manual_expand.png` |
-| 未配置自动展开 | 用 `run-as` 临时把 `shared_prefs/aitw_settings.xml` 中的 `apiUrl` 置空并重启应用：抽屉自动处于展开态（金色圆点 + “四步就绪 · READINESS / 收起 ⌃”，下方露出卡片顶部），长按提示变“模型尚未配置：长按会先带你完成配置”；验证后已写回原 XML 并重启，`run-as` 确认 `apiUrl=https://api.minimax.cn/v1` 已恢复 | `docs/screenshots/46_home_unconfigured_drawer_auto_expanded.png` |
+| 未配置自动展开 | 用 `run-as` 临时把 `shared_prefs/aitw_settings.xml` 中的 `apiUrl` 置空并重启应用：抽屉自动处于展开态（金色圆点 + “四步就绪 · READINESS / 收起 ⌃”），页面自动滚动显示四张卡片（模型 `未配置`、感官 `检测到 36 个传感器`、能力 `0 个 MCP 工具 · 6 个 AI 助手`、记忆 `29 条本地记忆`），长按提示变“模型尚未配置：长按会先带你完成配置”；验证后已写回原 XML 并重启，`run-as` 确认 `apiUrl=https://api.minimax.cn/v1` 已恢复，重启后首页恢复为“配置已就绪 · 四步就绪 / 展开” | `docs/screenshots/46_home_unconfigured_drawer_auto_expanded.png` |
 
 ### 真机未覆盖项
 
