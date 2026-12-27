@@ -358,7 +358,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         model: String,
         newApiKey: String?,
         sendAudio: Boolean,
-        captureSeconds: Int,
+        maxCaptureSeconds: Int,
         audioApiUrl: String = "",
         audioModel: String = "",
         newAudioKey: String? = null
@@ -382,7 +382,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             normalized,
             model,
             sendAudio,
-            captureSeconds,
+            maxCaptureSeconds,
             newApiKey,
             audioEndpoint,
             audioModelClean,
@@ -445,7 +445,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             apiUrl = normalized,
             model = model.trim(),
             sendAudio = persisted.sendAudio,
-            captureSeconds = persisted.captureSeconds,
+            maxCaptureSeconds = persisted.maxCaptureSeconds,
             models = persisted.models,
             hasKey = true
         )

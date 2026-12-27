@@ -76,7 +76,7 @@ fun ModelConfigScreen(
     var showKey by rememberSaveable { mutableStateOf(false) }
     var model by rememberSaveable { mutableStateOf(settings.model) }
     var sendAudio by rememberSaveable { mutableStateOf(settings.sendAudio) }
-    var captureSeconds by rememberSaveable { mutableIntStateOf(settings.captureSeconds) }
+    var maxCaptureSeconds by rememberSaveable { mutableIntStateOf(settings.maxCaptureSeconds) }
     var audioApiUrl by rememberSaveable { mutableStateOf(settings.audioApiUrl) }
     var audioModel by rememberSaveable { mutableStateOf(settings.audioModel) }
     var audioKeyInput by rememberSaveable { mutableStateOf("") }
@@ -285,7 +285,7 @@ fun ModelConfigScreen(
             Text("声音分析模型（可选）", style = MaterialTheme.typography.labelMedium, color = DataCyan)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "先把 6 秒录音交给专门的声音模型，再把它的文字结果随 4 帧画面与传感器一起发给主模型。" +
+                text = "先把这段录音交给专门的声音模型，再把它的文字结果随 4 帧画面与传感器一起发给主模型。" +
                     "填 base（如 MiniMax https://api.minimax.cn/v1）或 …/speech_to_text、…/audio/transcriptions → ASR 转写；" +
                     "填 …/chat/completions → 音频理解（可描述环境声与声学事件）。留空则把 WAV 直接发给主模型。",
                 style = MaterialTheme.typography.bodySmall,
@@ -383,10 +383,10 @@ fun ModelConfigScreen(
 
             Spacer(Modifier.height(12.dp))
             GlassCard {
-                Text("录制时长", style = MaterialTheme.typography.titleMedium, color = Ivory)
+                Text("最长录制时长", style = MaterialTheme.typography.titleMedium, color = Ivory)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "默认 6 秒，最长 8 秒；录制满 1 秒后可以点“完成”提前结束",
+                    text = "按住录制、松开结束，时长自由；到达上限会自动停止，默认 30 秒",
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted
                 )
@@ -395,8 +395,8 @@ fun ModelConfigScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    for (seconds in SettingsStore.MIN_CAPTURE_SECONDS..SettingsStore.MAX_CAPTURE_SECONDS) {
-                        val selected = seconds == captureSeconds
+                    for (seconds in SettingsStore.CAPTURE_LIMIT_OPTIONS) {
+                        val selected = seconds == maxCaptureSeconds
                         Text(
                             text = "$seconds 秒",
                             style = MaterialTheme.typography.labelMedium,
@@ -404,7 +404,7 @@ fun ModelConfigScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(if (selected) DataCyan else Color.White.copy(alpha = 0.08f))
-                                .clickable { captureSeconds = seconds }
+                                .clickable { maxCaptureSeconds = seconds }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         )
                     }
@@ -451,7 +451,7 @@ fun ModelConfigScreen(
                         model,
                         apiKeyInput,
                         sendAudio,
-                        captureSeconds,
+                        maxCaptureSeconds,
                         audioApiUrl,
                         audioModel,
                         audioKeyInput
@@ -496,8 +496,8 @@ fun ModelConfigScreen(
                 text = "隐私说明：本应用没有服务端，也没有账号。模型请求只会发往上方你填写的端点；" +
                     "API Key 以 Android Keystore 托管的 AES-256-GCM 密钥加密，偏好文件与日志中不会出现明文。" +
                     "分析时会把最多 4 张画面帧、时间/位置标签、传感器摘要与本地记忆画像发送给主模型端点；" +
-                    "若配置了声音分析模型，6 秒 WAV 会先发送到该声音分析端点，其返回文字（转写或声音描述）再随前述内容发给主模型端点；" +
-                    "未配置声音分析模型时，6 秒 WAV 直接随主模型请求发送。",
+                    "若配置了声音分析模型，录音 WAV 会先发送到该声音分析端点，其返回文字（转写或声音描述）再随前述内容发给主模型端点；" +
+                    "未配置声音分析模型时，录音 WAV 直接随主模型请求发送。",
                 style = MaterialTheme.typography.bodySmall,
                 color = Muted
             )

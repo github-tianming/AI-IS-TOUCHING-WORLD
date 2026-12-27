@@ -16,6 +16,8 @@ class SettingsFileTest {
         )
         assertTrue(decoded.debugMode)
         assertEquals("", decoded.customSystemPrompt)
+        // The legacy fixed-length key is ignored; the recording limit falls back to its default.
+        assertEquals(SettingsStore.DEFAULT_CAPTURE_LIMIT_SECONDS, decoded.maxCaptureSeconds)
     }
 
     @Test
@@ -33,14 +35,14 @@ class SettingsFileTest {
             apiUrl = "https://new.example.com/v1",
             model = "new-model",
             sendAudio = false,
-            captureSeconds = 5,
+            maxCaptureSeconds = 45,
             audioApiUrl = "",
             audioModel = ""
         )
         assertEquals("https://new.example.com/v1", next.apiUrl)
         assertEquals("new-model", next.model)
         assertFalse(next.sendAudio)
-        assertEquals(5, next.captureSeconds)
+        assertEquals(45, next.maxCaptureSeconds)
         assertEquals("", next.audioApiUrl)
         assertFalse(next.debugMode)
         assertEquals("自定义系统提示词", next.customSystemPrompt)

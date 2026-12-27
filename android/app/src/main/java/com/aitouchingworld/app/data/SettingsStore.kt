@@ -15,7 +15,7 @@ data class SettingsFile(
     val apiUrl: String = "",
     val model: String = "",
     val sendAudio: Boolean = true,
-    val captureSeconds: Int = 6,
+    val maxCaptureSeconds: Int = SettingsStore.DEFAULT_CAPTURE_LIMIT_SECONDS,
     val models: List<String> = emptyList(),
     val audioApiUrl: String = "",
     val audioModel: String = "",
@@ -27,14 +27,14 @@ data class SettingsFile(
         apiUrl: String,
         model: String,
         sendAudio: Boolean,
-        captureSeconds: Int,
+        maxCaptureSeconds: Int,
         audioApiUrl: String,
         audioModel: String
     ): SettingsFile = copy(
         apiUrl = apiUrl,
         model = model,
         sendAudio = sendAudio,
-        captureSeconds = captureSeconds,
+        maxCaptureSeconds = maxCaptureSeconds,
         audioApiUrl = audioApiUrl,
         audioModel = audioModel,
         models = models,
@@ -47,7 +47,7 @@ data class ModelSettings(
     val apiUrl: String = "",
     val model: String = "",
     val sendAudio: Boolean = true,
-    val captureSeconds: Int = 6,
+    val maxCaptureSeconds: Int = SettingsStore.DEFAULT_CAPTURE_LIMIT_SECONDS,
     val models: List<String> = emptyList(),
     val hasKey: Boolean = false,
     val audioApiUrl: String = "",
@@ -87,7 +87,9 @@ class SettingsStore(context: Context, private val secure: SecureBox) {
             apiUrl = file.apiUrl,
             model = file.model,
             sendAudio = file.sendAudio,
-            captureSeconds = file.captureSeconds.coerceIn(MIN_CAPTURE_SECONDS, MAX_CAPTURE_SECONDS),
+            maxCaptureSeconds = file.maxCaptureSeconds
+                .takeIf { it in MIN_CAPTURE_LIMIT_SECONDS..MAX_CAPTURE_LIMIT_SECONDS }
+                ?: DEFAULT_CAPTURE_LIMIT_SECONDS,
             models = file.models,
             hasKey = !apiKey().isNullOrBlank(),
             audioApiUrl = file.audioApiUrl,
@@ -113,7 +115,7 @@ class SettingsStore(context: Context, private val secure: SecureBox) {
         apiUrl: String,
         model: String,
         sendAudio: Boolean,
-        captureSeconds: Int,
+        maxCaptureSeconds: Int,
         newApiKey: String? = null,
         audioApiUrl: String = "",
         audioModel: String = "",
@@ -131,7 +133,9 @@ class SettingsStore(context: Context, private val secure: SecureBox) {
                 apiUrl = UrlPolicy.normalizeBase(apiUrl),
                 model = model.trim(),
                 sendAudio = sendAudio,
-                captureSeconds = captureSeconds.coerceIn(MIN_CAPTURE_SECONDS, MAX_CAPTURE_SECONDS),
+                maxCaptureSeconds = maxCaptureSeconds
+                    .takeIf { it in MIN_CAPTURE_LIMIT_SECONDS..MAX_CAPTURE_LIMIT_SECONDS }
+                    ?: DEFAULT_CAPTURE_LIMIT_SECONDS,
                 audioApiUrl = if (audioApiUrl.isBlank()) "" else UrlPolicy.normalizeBase(audioApiUrl),
                 audioModel = if (audioApiUrl.isBlank()) "" else audioModel.trim()
             )
@@ -171,7 +175,10 @@ class SettingsStore(context: Context, private val secure: SecureBox) {
         const val KEY_API = "llm_api_key"
         const val KEY_AUDIO = "audio_api_key"
         private const val KEY_PUBLIC = "public_settings_json"
-        const val MIN_CAPTURE_SECONDS = 3
-        const val MAX_CAPTURE_SECONDS = 8
+        /** Offered recording-length limits; recording itself is press-and-hold, so this is only a cap. */
+        val CAPTURE_LIMIT_OPTIONS = listOf(15, 30, 60)
+        const val DEFAULT_CAPTURE_LIMIT_SECONDS = 30
+        const val MIN_CAPTURE_LIMIT_SECONDS = 15
+        const val MAX_CAPTURE_LIMIT_SECONDS = 60
     }
 }

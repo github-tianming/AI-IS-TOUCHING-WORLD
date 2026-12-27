@@ -51,7 +51,7 @@ class ModelGatewayTest {
         apiUrl = baseUrl(),
         model = model,
         sendAudio = sendAudio,
-        captureSeconds = 6,
+        maxCaptureSeconds = 30,
         hasKey = true
     )
 
