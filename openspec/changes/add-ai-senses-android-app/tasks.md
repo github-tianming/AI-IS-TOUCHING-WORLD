@@ -123,6 +123,12 @@
 - [x] 16.3 真机（一加 11，`8b8f27a9`，APK 24,323,578 字节、SHA-256 `1843CDE375F1B40FFBBDF8C84E7010E97E5014E192D13EB38332A41E9EE9A00A`，单测 20 类 165 例 0 失败，分析用本机 Mock + `adb reverse`，测后已恢复设备端点并用 `run-as cat` 确认为 `https://api.minimax.cn/v1`）：首页触碰键 bounds `[232,1528][1208,2504]`，长按延续进入采集页后触碰键（content-desc “按住录制，松开结束”）bounds 同为 `[232,1528][1208,2504]`；`DOWN 720 2016` 后 1.3s dump “录制中 / 已录 0.9s”，4.3s 时 “已录 9.2s / 9.2s / 30s / 松开发送”（`61_continuous_hold_recording.png`），`UP` 后进入结果路由并完成分析（`62_continuous_hold_analysis.png`）；按住约 1.5s 即 `UP` → 停在“待录制”并提示“这次太短了，至少按住 1 秒”（`58_capture_too_short.png`）；待录制态 `DOWN 720 2016` 按住同一个键约 2.6s → “录制中 / 已录 4.1s / 松开发送”（`56_capture_recording.png`），`UP` 后经 Mock 得到“地铁闸机前”86% 与三选项；干净待录制态已重拍 `55_capture_ready.png`。说明：首次连贯按住验证时尚未切 Mock，结果页向真实端点发出一次分析请求后立即 `force-stop` 中止；其余均走 Mock。
 - [x] 16.4 同步规格与文档：`specs/sensory-capture/spec.md`（采集页触碰键与首页同外观同位置、半透明覆盖预览；新增 Scenario「采集页的触碰键与首页同位置且半透明」）、`design.md`（首页/采集页两处）、`docs/architecture.md`（采集页、首页与真机记录）、`README.md`（第 4 项、第三轮/第五轮截图注记、第六轮补测小节、未覆盖项）、`tasks.md` 本章。
 
+## 17. 宣传海报改为与首页同一角色（2026-12-28）
+
+- [x] 17.1 以 `design/whale_girl_reach_v3.jpg`（首页同款 36 氪鲸鱼娘立绘）为角色参考、`design/promo_poster_raw.png` 旧底图为构图参考，调用 `connector__matrix__generate_image`（9:16、2K、PNG）重绘无文字海报底图（node `478563083166672`，`promo_poster_raw_v2.png`）：左侧动漫风鲸鱼娘与首页同角色，手指伸向右侧暖金人手与中央水幕，底部留出深色排版区；产物覆盖 `design/promo_poster_raw.png`（1536×2720）。
+- [x] 17.2 运行 `scripts/compose_branding.py` 的 `compose_poster()` 重新叠加中文排版，输出 `artifacts/promo_poster.png`（1440×2550）与 `res/drawable-nodpi/promo_poster.png`（1080×1912，1,986,582 字节）；重新构建 APK（`artifacts/ai-is-touching-world-debug.apk`，24,323,578 字节、SHA-256 `F77C2445F3141A141BF0B09332F74CE61202206655A5A656EB62B94680D0765C`，单测 20 类 165 例 0 失败），核对包内 `res/drawable-nodpi-v4/promo_poster.png` 大小与源文件一致（1,986,582 字节）。
+- [x] 17.3 同步文档：`specs/brand-experience/spec.md`（品牌主视觉资产 Requirement 增加“海报 MUST 使用与首页相同的鲸鱼娘角色”）、`docs/architecture.md`（品牌资产管线说明底图按同角色重绘）、`README.md`（已知取舍改为已重绘同角色）、`tasks.md` 本章；`openspec validate add-ai-senses-android-app --strict` 通过。
+
 ## Workflow follow-up
 
 - 功能与验证完成后，可视需要执行 `openspec archive add-ai-senses-android-app --yes` 将增量规格归档进 `openspec/specs/`；归档前确认 9.1–9.4 已完成且用户无进一步修改意见。
