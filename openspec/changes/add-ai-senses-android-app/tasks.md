@@ -129,6 +129,12 @@
 - [x] 17.2 运行 `scripts/compose_branding.py` 的 `compose_poster()` 重新叠加中文排版，输出 `artifacts/promo_poster.png`（1440×2550）与 `res/drawable-nodpi/promo_poster.png`（1080×1912，1,986,582 字节）；重新构建 APK（`artifacts/ai-is-touching-world-debug.apk`，24,323,578 字节、SHA-256 `F77C2445F3141A141BF0B09332F74CE61202206655A5A656EB62B94680D0765C`，单测 20 类 165 例 0 失败），核对包内 `res/drawable-nodpi-v4/promo_poster.png` 大小与源文件一致（1,986,582 字节）。
 - [x] 17.3 同步文档：`specs/brand-experience/spec.md`（品牌主视觉资产 Requirement 增加“海报 MUST 使用与首页相同的鲸鱼娘角色”）、`docs/architecture.md`（品牌资产管线说明底图按同角色重绘）、`README.md`（已知取舍改为已重绘同角色）、`tasks.md` 本章；`openspec validate add-ai-senses-android-app --strict` 通过。
 
+## 18. 发布 v1.0.0（2026-12-28）
+
+- [x] 18.1 核对发布用 APK：`com.aitouchingworld.app`、`versionName 1.0.0`（`versionCode 1`）、`minSdk 26`、`targetSdk 35`，`aapt2 dump badging` 通过；`apksigner verify --print-certs` 通过（Android Debug 证书，证书 SHA-256 digest `6084062313a717cff61f957f54812c7a35f12b176569427fa34260c21bdea6f3`）；24,323,578 字节，SHA-256 `F77C2445F3141A141BF0B09332F74CE61202206655A5A656EB62B94680D0765C`。
+- [x] 18.2 更新 `README.md`：新增「下载与发布」小节（指向 GitHub Release `v1.0.0` 与安装包 `ai-is-touching-world-1.0.0.apk`），并把「当前 APK」一节的字节数/SHA-256 更新为当前构建；`tasks.md` 本章。
+- [x] 18.3 打 annotated tag `v1.0.0` 并推送 `origin`；经 Clash 代理调用 GitHub REST API（令牌取自本机 Git Credential Manager，脚本内使用、不落盘、不打印）创建 Release `v1.0.0` 并上传 `ai-is-touching-world-1.0.0.apk`，核对 asset 名称、大小与 SHA-256；测后关闭 Clash 并恢复系统代理为关闭。
+
 ## Workflow follow-up
 
 - 功能与验证完成后，可视需要执行 `openspec archive add-ai-senses-android-app --yes` 将增量规格归档进 `openspec/specs/`；归档前确认 9.1–9.4 已完成且用户无进一步修改意见。

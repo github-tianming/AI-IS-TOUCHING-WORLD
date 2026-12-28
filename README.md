@@ -10,6 +10,11 @@
   <img src="artifacts/icon_512.png" alt="应用图标" width="160" />
 </p>
 
+## 下载与发布
+
+- 最新发布：[v1.0.0 · AI 正在触碰世界](https://github.com/github-tianming/AI-IS-TOUCHING-WORLD/releases/tag/v1.0.0)
+- 安装包：`ai-is-touching-world-1.0.0.apk`（与仓库内 `artifacts/ai-is-touching-world-debug.apk` 为同一构建，24,323,578 字节，SHA-256 `F77C2445F3141A141BF0B09332F74CE61202206655A5A656EB62B94680D0765C`；Debug 证书签名，Android 8.0+ 可直接侧载安装，首次安装需在系统设置允许“安装未知来源应用”）
+
 ## 功能总览
 
 1. **配置多模态模型**：填写 OpenAI 兼容 API URL、API Key（掩码显示、Android Keystore AES-256-GCM 加密存储）与模型名；支持拉取模型列表、测试连接、开关“发送语音”、设置最长录制时长上限（15 / 30 / 60 秒，默认 30 秒）。还可选配**独立的声音分析模型**（独立 API URL、可选独立 Key、模型名）：采集后先把这段录音 WAV 交给它分析，再把文字结果（ASR 转写或音频理解描述）随 4 张关键帧与传感器一起发给主模型。模型配置页底部另有“调试模式与提示词”入口：调试模式默认开启（仅在内存中记录最近 30 条请求/响应报文），并可编辑主模型系统提示词（留空保存或与默认一致时恢复内置默认）。
@@ -25,7 +30,7 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `artifacts/ai-is-touching-world-debug.apk` | 已构建的 Debug APK（约 22.83 MB） |
+| `artifacts/ai-is-touching-world-debug.apk` | 已构建的 Debug APK（约 23.20 MB；与 GitHub Release `v1.0.0` 的安装包为同一构建） |
 | `artifacts/promo_poster.png` / `artifacts/icon_512.png` | 正式宣传海报（1440×2550）与 512 图标 |
 | `android/` | 完整 Android 工程（Kotlin 2.1.0、AGP 8.7.3、Compose Material 3、CameraX、OkHttp、kotlinx.serialization，Gradle Wrapper 8.11.1） |
 | `scripts/build-android.ps1` | 一键定位工具链、写 `local.properties`、跑单测、构建并复制 APK |
@@ -71,8 +76,8 @@ cd android
 - 文件：`artifacts/ai-is-touching-world-debug.apk`
 - 包名 / 版本：`com.aitouchingworld.app`，`versionName 1.0.0`（`versionCode 1`）
 - SDK：`minSdk 26`，`targetSdk 35`，`compileSdk 35`
-- 大小：`23,939,058` 字节（约 `22.83 MB`）
-- SHA-256：`BF1529A35ED0EC75B4FF9173E9C352235BAA677BDE234D27F0B454CF4D450102`
+- 大小：`24,323,578` 字节（约 `23.20 MB`）
+- SHA-256：`F77C2445F3141A141BF0B09332F74CE61202206655A5A656EB62B94680D0765C`
 - 签名：Debug 证书，APK Signature Scheme v2（`apksigner verify` 通过）
 - 权限：`INTERNET`、`ACCESS_NETWORK_STATE`、`CAMERA`、`RECORD_AUDIO`、`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`QUERY_ALL_PACKAGES`、`BODY_SENSORS`（可选传感器）
 - 启动 Activity：`com.aitouchingworld.app.MainActivity`
